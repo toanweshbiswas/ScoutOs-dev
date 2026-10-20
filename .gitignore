@@ -14,3 +14,4 @@ apps/desktop/release
 .avatars-*
 .claude/
 .DS_Store
+.env.netlify

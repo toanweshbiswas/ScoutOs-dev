@@ -24,8 +24,12 @@ export async function one<T>(d: Db, sql: string, params?: unknown[]): Promise<T 
 async function openPostgres(url: string): Promise<Db> {
   const { default: postgres } = await import("postgres");
   const sql = postgres(url, { max: 5, prepare: false });
+  // Callers pass jsonb parameters as JSON text (JSON.stringify), which the embedded database parses. postgres.js
+  // instead sees the jsonb type and JSON-encodes the text again, storing a JSON *string*. Casting through text
+  // makes it send the text as is, so both databases store the same value.
+  const jsonText = (q: string) => q.replace(/(\$\d+)::jsonb\b/g, "$1::text::jsonb");
   const wrap = (s: typeof sql): Db => ({
-    query: (q, p = []) => s.unsafe(q, p as never[]) as never,
+    query: (q, p = []) => s.unsafe(jsonText(q), p as never[]) as never,
     tx: (fn) => sql.begin((t) => fn(wrap(t as unknown as typeof sql))) as never,
   });
   return wrap(sql);

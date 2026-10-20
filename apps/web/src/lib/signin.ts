@@ -3,6 +3,7 @@ import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { createServerClient } from "@supabase/ssr";
 import { jwtVerify, SignJWT } from "jose";
+import { signInAllowed } from "./admin";
 import { db, one } from "./db";
 import { env, supabaseConfigured } from "./env";
 
@@ -86,7 +87,7 @@ export async function startSignIn(provider: Provider, req: Request): Promise<Res
 }
 
 export class SignInError extends Error {
-  constructor(public code: "denied" | "expired" | "unverified" | "not_allowed" | "failed") {
+  constructor(public code: "denied" | "expired" | "unverified" | "not_allowed" | "suspended" | "failed") {
     super(code);
   }
 }
@@ -103,16 +104,15 @@ export async function finishSignIn(code: string): Promise<{ userId: string; crea
   const u = data.user;
   const email = u.email?.toLowerCase();
   if (!email || !u.email_confirmed_at) throw new SignInError("unverified");
-  if (!allowed(email)) throw new SignInError("not_allowed");
   // Supabase sets created_at and last_sign_in_at together on the very first sign-in.
   const created = Boolean(u.last_sign_in_at && Math.abs(Date.parse(u.last_sign_in_at) - Date.parse(u.created_at)) < 10_000);
+  const verdict = await signInAllowed(u.id, email);
+  if (verdict !== "ok") {
+    // Supabase already created the account; a sign-up that isn't allowed shouldn't leave an empty one behind.
+    if (created) await (await db()).query("delete from auth.users where id = $1", [u.id]).catch(() => {});
+    throw new SignInError(verdict);
+  }
   return { userId: u.id, created };
-}
-
-function allowed(email: string): boolean {
-  const list = env().ALLOWED_EMAILS?.split(",").map((s) => s.trim().toLowerCase()).filter(Boolean);
-  if (!list?.length) return true;
-  return list.some((a) => (a.startsWith("@") ? email.endsWith(a) : email === a));
 }
 
 // ───────────── Mac app handoff ─────────────

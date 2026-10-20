@@ -1,0 +1,199 @@
+import { notFound } from "next/navigation";
+import { cache } from "react";
+import { createClient } from "@supabase/supabase-js";
+import { currentUser } from "./auth";
+import { AVATAR_BUCKET } from "./avatars";
+import { db, one, type Db } from "./db";
+import { env } from "./env";
+import { bustReadCache } from "./memo";
+
+// The admin panel (/admin): users, sign-up access and an activity log. Admins are the signed-in accounts whose
+// email is in ADMIN_EMAILS; to everyone else /admin doesn't exist (404).
+
+const adminEmails = () =>
+  (env().ADMIN_EMAILS ?? "")
+    .split(",")
+    .map((s) => s.trim().toLowerCase())
+    .filter(Boolean);
+
+export const isAdminEmail = (email: string | null | undefined) => Boolean(email && adminEmails().includes(email.toLowerCase()));
+
+export const requireAdmin = cache(async (): Promise<{ userId: string; email: string }> => {
+  const { userId } = await currentUser();
+  const me = await one<{ email: string | null }>(await db(), "select email from auth.users where id = $1", [userId]);
+  if (!me?.email || !isAdminEmail(me.email)) notFound();
+  return { userId, email: me.email.toLowerCase() };
+});
+
+export async function audit(d: Db, admin: { userId: string; email: string }, action: string, targetEmail: string | null, detail?: object) {
+  await d.query("insert into admin_audit (admin_id, admin_email, action, target_email, detail) values ($1, $2, $3, $4, $5::jsonb)", [
+    admin.userId,
+    admin.email,
+    action,
+    targetEmail,
+    detail ? JSON.stringify(detail) : null,
+  ]);
+}
+
+// ───────────── sign-up access ─────────────
+
+export type SignupMode = "open" | "invite";
+
+export async function signupMode(d?: Db): Promise<SignupMode> {
+  const row = await one<{ value: unknown }>(d ?? (await db()), "select value from app_settings where key = 'signup_mode'");
+  return row?.value === "invite" ? "invite" : "open";
+}
+
+// May this person sign in? Admins always; suspended accounts never; in invite-only mode only listed emails;
+// and ALLOWED_EMAILS (if set) still limits everyone who isn't an admin.
+export async function signInAllowed(userId: string, email: string): Promise<"ok" | "suspended" | "not_allowed"> {
+  if (isAdminEmail(email)) return "ok";
+  const d = await db();
+  if (await one(d, "select 1 from user_status where user_id = $1 and suspended_at is not null", [userId])) return "suspended";
+  const list = env().ALLOWED_EMAILS?.split(",").map((s) => s.trim().toLowerCase()).filter(Boolean);
+  if (list?.length && !list.some((a) => (a.startsWith("@") ? email.endsWith(a) : email === a))) return "not_allowed";
+  if ((await signupMode(d)) === "invite" && !(await one(d, "select 1 from access_list where email = $1", [email]))) return "not_allowed";
+  return "ok";
+}
+
+// ───────────── overview ─────────────
+
+export interface Overview {
+  users: number;
+  newThisWeek: number;
+  activeThisWeek: number;
+  linkedIn: number;
+  suspended: number;
+  contacts: number;
+  storageMb: number | null;
+}
+
+export async function loadOverview(): Promise<Overview> {
+  const d = await db();
+  const row = (await one<Omit<Overview, "storageMb">>(
+    d,
+    `select (select count(*)::int from auth.users) as users,
+            (select count(*)::int from auth.users where created_at > now() - interval '7 days') as "newThisWeek",
+            (select count(distinct user_id)::int from user_sessions where last_seen_at > now() - interval '7 days'
+                or created_at > now() - interval '7 days') as "activeThisWeek",
+            (select count(*)::int from linkedin_accounts where bound_slug is not null) as "linkedIn",
+            (select count(*)::int from user_status where suspended_at is not null) as suspended,
+            (select count(*)::int from contacts where merged_into_id is null) as contacts`,
+  ))!;
+  // Supabase Storage keeps file sizes in storage.objects; there's no such schema on the embedded database.
+  const storage = await one<{ mb: number }>(
+    d,
+    `select coalesce(sum((metadata->>'size')::bigint), 0) / 1048576.0 as mb from storage.objects where bucket_id = $1`,
+    [AVATAR_BUCKET],
+  ).catch(() => null);
+  return { ...row, storageMb: storage ? Number(storage.mb) : null };
+}
+
+// ───────────── users ─────────────
+
+export interface AdminUser {
+  id: string;
+  email: string | null;
+  name: string | null;
+  provider: string | null;
+  createdAt: Date;
+  lastSignInAt: Date | null;
+  lastSeenAt: Date | null;
+  contacts: number;
+  linkedInName: string | null;
+  linkedInHandle: string | null;
+  linkedInStatus: string | null;
+  devices: number;
+  sessions: number;
+  suspendedAt: Date | null;
+  suspendedReason: string | null;
+  admin: boolean;
+}
+
+export async function loadUsers(q: string): Promise<AdminUser[]> {
+  const term = q.trim().toLowerCase();
+  const rows = await (await db()).query<Omit<AdminUser, "admin">>(
+    `select u.id, u.email,
+            coalesce(u.raw_user_meta_data->>'full_name', u.raw_user_meta_data->>'name') as name,
+            u.raw_app_meta_data->>'provider' as provider,
+            u.created_at as "createdAt", u.last_sign_in_at as "lastSignInAt",
+            s.last_seen as "lastSeenAt", coalesce(s.active, 0)::int as sessions,
+            (select count(*)::int from contacts c where c.user_id = u.id and c.merged_into_id is null) as contacts,
+            la.bound_name as "linkedInName", la.bound_slug as "linkedInHandle", la.status as "linkedInStatus",
+            (select count(*)::int from extension_devices e where e.user_id = u.id and e.revoked_at is null and e.expires_at > now()) as devices,
+            st.suspended_at as "suspendedAt", st.suspended_reason as "suspendedReason"
+       from auth.users u
+       left join lateral (select max(coalesce(last_seen_at, created_at)) as last_seen,
+                                 count(*) filter (where revoked_at is null and expires_at > now()) as active
+                            from user_sessions where user_id = u.id) s on true
+       left join linkedin_accounts la on la.user_id = u.id
+       left join user_status st on st.user_id = u.id
+      where $1 = '' or lower(u.email) like '%' || $1 || '%'
+         or lower(coalesce(u.raw_user_meta_data->>'full_name', '')) like '%' || $1 || '%'
+         or lower(coalesce(la.bound_name, '')) like '%' || $1 || '%'
+      order by coalesce(s.last_seen, u.created_at) desc
+      limit 500`,
+    [term],
+  );
+  return rows.map((r) => ({ ...r, admin: isAdminEmail(r.email) }));
+}
+
+export async function userById(d: Db, id: string) {
+  if (!/^[0-9a-f-]{36}$/.test(id)) return null;
+  return (await one<{ id: string; email: string | null }>(d, "select id, email from auth.users where id = $1", [id])) ?? null;
+}
+
+// Ends every session and unpairs every sync device (Mac app, extension) for a user.
+export async function signOutEverywhere(d: Db, userId: string) {
+  await d.query("update user_sessions set revoked_at = now() where user_id = $1 and revoked_at is null", [userId]);
+  await d.query("update extension_devices set revoked_at = now() where user_id = $1 and revoked_at is null", [userId]);
+}
+
+// Deletes the account and, through the foreign keys, everything it owns. Photos in Storage that no other
+// account uses go too.
+export async function deleteUser(d: Db, userId: string) {
+  const files = (
+    await d.query<{ storage_path: string }>(
+      `select distinct a.storage_path from avatars a
+        where a.user_id = $1 and not exists (select 1 from avatars b where b.storage_path = a.storage_path and b.user_id <> $1)`,
+      [userId],
+    )
+  ).map((r) => r.storage_path);
+  const e = env();
+  if (e.SUPABASE_URL && e.SUPABASE_SECRET_KEY) {
+    const admin = createClient(e.SUPABASE_URL, e.SUPABASE_SECRET_KEY, { auth: { persistSession: false, autoRefreshToken: false } });
+    const { error } = await admin.auth.admin.deleteUser(userId);
+    if (error) throw new Error(`delete user: ${error.message}`);
+    for (let i = 0; i < files.length; i += 500) await admin.storage.from(AVATAR_BUCKET).remove(files.slice(i, i + 500));
+  } else {
+    await d.query("delete from auth.users where id = $1", [userId]);
+  }
+  bustReadCache();
+}
+
+// ───────────── activity ─────────────
+
+export interface AuditRow {
+  id: string;
+  adminEmail: string | null;
+  action: string;
+  targetEmail: string | null;
+  detail: Record<string, unknown> | null;
+  at: Date;
+}
+
+export async function loadAudit(limit = 50): Promise<AuditRow[]> {
+  return (await db()).query<AuditRow>(
+    `select id::text, admin_email as "adminEmail", action, target_email as "targetEmail", detail, at
+       from admin_audit order by at desc limit $1`,
+    [limit],
+  );
+}
+
+export async function loadAccessList() {
+  return (await db()).query<{ email: string; note: string | null; createdAt: Date; joined: boolean }>(
+    `select a.email, a.note, a.created_at as "createdAt",
+            exists (select 1 from auth.users u where lower(u.email) = a.email) as joined
+       from access_list a order by a.created_at desc`,
+  );
+}

@@ -281,7 +281,7 @@ export function AccountMenu({ initial, unread, activity, version }: { initial: s
 
 // The workspace name at the top of the sidebar: who you're signed in as, and Sign out. Always on screen,
 // unlike the account menu in the details panel, which narrow windows and some pages hide.
-export function WorkspaceMenu({ workspace, email }: { workspace: string; email: string | null }) {
+export function WorkspaceMenu({ workspace, email, admin }: { workspace: string; email: string | null; admin?: boolean }) {
   const [open, setOpen] = useState(false);
   useOutside(open, () => setOpen(false));
   return (
@@ -313,6 +313,11 @@ export function WorkspaceMenu({ workspace, email }: { workspace: string; email: 
           <Link href="/runs" className="mitem" role="menuitem" onClick={() => setOpen(false)}>
             {Icon.runs(16)}Sync &amp; limits
           </Link>
+          {admin && (
+            <Link href="/admin" className="mitem" role="menuitem" onClick={() => setOpen(false)}>
+              {Icon.people(16)}Admin
+            </Link>
+          )}
           <div className="msep" />
           <form action={logout}>
             <button role="menuitem" style={{ width: "100%" }}>

@@ -7,6 +7,7 @@ import { db, one } from "@/lib/db";
 import { loadFeed, loadPeople, loadRunPanel } from "@/lib/feed";
 import { CollapseButton, NavLink, NavSearch, RestoreCollapsed, RunControls, Toaster } from "./client";
 import { AccountMenu, CreateMenu, Shortcuts, WorkspaceMenu } from "./crm-client";
+import { isAdminEmail } from "@/lib/admin";
 import { LinkedInSignInBanner } from "./forms";
 import { ACCOUNT_STATE, AppMark, Avatar, Icon, ago, agoText, bucket } from "./ui";
 import { SIGNAL_LABEL } from "@mesh/core";
@@ -57,7 +58,7 @@ export async function Shell({
           <div className="nav-top">
             <CollapseButton />
           </div>
-          <WorkspaceMenu workspace={workspace} email={me?.email ?? null} />
+          <WorkspaceMenu workspace={workspace} email={me?.email ?? null} admin={isAdminEmail(me?.email)} />
           <Suspense>
             <NavSearch />
           </Suspense>

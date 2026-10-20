@@ -7,7 +7,8 @@ const ERRORS: Record<string, string> = {
   denied: "Sign-in was cancelled.",
   expired: "That sign-in took too long or was already used. Try again.",
   unverified: "That account's email isn't verified.",
-  not_allowed: "That account isn't allowed to use this SapienOs.",
+  not_allowed: "SapienOs is invite-only right now. Ask the admin to add your email.",
+  suspended: "This account is suspended. Contact the admin.",
   failed: "Couldn't finish signing in. Try again.",
   setup: "Sign-in isn't set up on this server yet.",
 };

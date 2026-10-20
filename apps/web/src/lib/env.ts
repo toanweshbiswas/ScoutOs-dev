@@ -33,6 +33,8 @@ const schema = z.object({
 
   // Optional: who may sign up, comma-separated emails or @domains. Unset = any verified account.
   ALLOWED_EMAILS: z.string().optional(),
+  // Who can open /admin: comma-separated emails. Unset = nobody.
+  ADMIN_EMAILS: z.string().optional(),
 
   // Optional: answers on the Ask page with Claude instead of keyword matching. The question and a short
   // summary of the best-matching contacts (name, headline, roles, skills, location) are sent to Anthropic.
