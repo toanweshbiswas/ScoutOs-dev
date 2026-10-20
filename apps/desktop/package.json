@@ -23,6 +23,14 @@
   "build": {
     "appId": "dev.meshclone.mac",
     "productName": "SapienOs",
+    "protocols": [
+      {
+        "name": "SapienOs sign-in",
+        "schemes": [
+          "sapienos"
+        ]
+      }
+    ],
     "directories": {
       "output": "release"
     },

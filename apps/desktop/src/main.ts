@@ -1,4 +1,5 @@
 import { app, BrowserWindow, ipcMain, Menu, nativeImage, shell, Tray, type IpcMainInvokeEvent } from "electron";
+import { createHash, randomBytes } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { Agent, CHROME_UA, LINKEDIN_PARTITION } from "./agent";
@@ -57,6 +58,56 @@ app.setAboutPanelOptions({ applicationName: APP_NAME });
 if (process.env.MESH_USER_DATA) app.setPath("userData", process.env.MESH_USER_DATA);
 
 if (!app.requestSingleInstanceLock()) app.quit();
+
+// ───────────── Google sign-in through the browser ─────────────
+// Google won't show its sign-in page inside an app's own window, so "Continue with Google" opens the normal
+// browser. The app keeps a secret for that attempt and sends only its hash along; when you're done the
+// browser opens sapienos://auth?code=…, and the app trades code + secret for a session in its window.
+const PROTOCOL = "sapienos";
+if (!process.env.MESH_USER_DATA) app.setAsDefaultProtocolClient(PROTOCOL);
+let signInVerifier: string | null = null;
+let pendingAuthLink: string | null = null;
+
+const isGoogleStart = (url: string) => {
+  try {
+    const u = new URL(url);
+    return u.origin === new URL(APP_URL).origin && u.pathname === "/auth/google";
+  } catch {
+    return false;
+  }
+};
+
+function startBrowserSignIn(url: string) {
+  signInVerifier = randomBytes(32).toString("base64url");
+  const u = new URL(url);
+  u.searchParams.set("desktop", createHash("sha256").update(signInVerifier).digest("base64url"));
+  void shell.openExternal(u.toString());
+}
+
+function handleAuthLink(link: string) {
+  if (!app.isReady() || !APP_URL) {
+    pendingAuthLink = link;
+    return;
+  }
+  let code: string | null = null;
+  try {
+    const u = new URL(link);
+    if (u.protocol === `${PROTOCOL}:` && u.hostname === "auth") code = u.searchParams.get("code");
+  } catch {
+    return;
+  }
+  if (!code || !signInVerifier) return; // not a sign-in this app started
+  const verifier = signInVerifier;
+  signInVerifier = null;
+  showMain();
+  void mainWindow?.loadURL(`${APP_URL}/auth/desktop?${new URLSearchParams({ code, verifier })}`);
+  mainWindow?.focus();
+}
+
+app.on("open-url", (e, url) => {
+  e.preventDefault();
+  handleAuthLink(url);
+});
 app.on("second-instance", () => void app.whenReady().then(showMain));
 
 // ───────────── windows ─────────────
@@ -81,6 +132,11 @@ function showMain() {
   mainWindow.on("page-title-updated", (e) => e.preventDefault());
   void mainWindow.loadURL(APP_URL);
   watchForBlankOrOffline(mainWindow);
+  mainWindow.webContents.on("will-navigate", (e, url) => {
+    if (!isGoogleStart(url)) return;
+    e.preventDefault();
+    startBrowserSignIn(url);
+  });
   // Anything outside the app opens in the user's browser.
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
     void shell.openExternal(url);
@@ -272,6 +328,7 @@ function setAppMenu() {
 app.whenReady().then(() => {
   setAppMenu();
   APP_URL = resolveAppUrl();
+  if (pendingAuthLink) setTimeout(() => handleAuthLink(pendingAuthLink!), 0);
   agent = new Agent();
   const icon = nativeImage.createFromPath(path.join(__dirname, "..", "assets", "trayTemplate.png"));
   icon.setTemplateImage(true);

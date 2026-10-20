@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
+import { cache } from "react";
 import { createRemoteJWKSet, jwtVerify, SignJWT, type JWTPayload } from "jose";
 import { db, one } from "./db";
 import { env } from "./env";
@@ -35,16 +36,18 @@ export async function sessionUserId(): Promise<string | null> {
 }
 
 // Web pages and server actions: the signed-in user from the session cookie, or redirect to /login.
-export async function currentUser(): Promise<{ userId: string }> {
+// A valid cookie for an account that no longer exists (a deleted user, another database) also goes to /login.
+export const currentUser = cache(async (): Promise<{ userId: string }> => {
   const token = (await cookies()).get(SESSION_COOKIE)?.value;
   const userId = token ? await verify(token) : null;
-  if (!userId) redirect("/login");
+  if (!userId || !(await one(await db(), "select 1 from auth.users where id = $1", [userId]))) redirect("/login");
   return { userId };
-}
+});
 
-export async function issueDevToken(userId: string): Promise<string> {
+// Signs the 30-day session for a user (local accounts; Supabase issues its own in that setup).
+export async function issueSessionToken(userId: string): Promise<string> {
   const secret = env().AUTH_JWT_SECRET;
-  if (!secret) throw new Error("AUTH_JWT_SECRET is required for dev tokens");
+  if (!secret) throw new Error("AUTH_JWT_SECRET is required to sign sessions");
   return new SignJWT({ role: "authenticated" })
     .setProtectedHeader({ alg: "HS256" })
     .setSubject(userId)
@@ -53,6 +56,8 @@ export async function issueDevToken(userId: string): Promise<string> {
     .setExpirationTime("30d")
     .sign(new TextEncoder().encode(secret));
 }
+
+export const sessionCookie = (secure: boolean) => ({ httpOnly: true, sameSite: "lax" as const, secure, path: "/", maxAge: 30 * 24 * 3600 });
 
 // ───────────── extension devices ─────────────
 

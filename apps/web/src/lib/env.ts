@@ -25,6 +25,15 @@ const schema = z.object({
   // 1 = the extension uploads raw LinkedIn responses to .captures/ for parser work. Ignored in production.
   CAPTURE_VOYAGER: z.enum(["0", "1"]).default("0"),
 
+  // Sign in with Google (OAuth client of type "Web application" in Google Cloud Console). The redirect URI
+  // to register is APP_BASE_URL + /auth/google/callback.
+  GOOGLE_CLIENT_ID: z.string().optional(),
+  GOOGLE_CLIENT_SECRET: z.string().optional(),
+  // Optional: who may sign up, comma-separated emails or @domains. Unset = any verified Google account.
+  ALLOWED_EMAILS: z.string().optional(),
+  // Development only: a stand-in OpenID provider for tests (authorize/token/jwks under this URL). Ignored in production.
+  GOOGLE_OIDC_TEST_BASE: z.string().url().optional(),
+
   // Optional: answers on the Ask page with Claude instead of keyword matching. The question and a short
   // summary of the best-matching contacts (name, headline, roles, skills, location) are sent to Anthropic.
   ANTHROPIC_API_KEY: z.string().optional(),
@@ -49,5 +58,6 @@ export const isProd = () => env().NODE_ENV === "production";
 export const mockVoyager = () => !isProd() && env().MOCK_VOYAGER === "1";
 export const captureVoyager = () => !isProd() && env().CAPTURE_VOYAGER === "1";
 export const localMode = () => env().LOCAL_MODE === "1";
+export const googleConfigured = () => Boolean(env().GOOGLE_CLIENT_ID && env().GOOGLE_CLIENT_SECRET);
 // Dev sign-in: development, or a localhost-only local install.
 export const devAuth = () => (!isProd() || localMode()) && env().DEV_AUTH === "1";

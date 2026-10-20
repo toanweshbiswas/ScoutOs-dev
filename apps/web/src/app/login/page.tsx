@@ -1,23 +1,12 @@
-import { devLogin } from "../actions";
-import { LoginForm } from "@/components/forms";
-import { devAuth } from "@/lib/env";
+import { redirect } from "next/navigation";
+import { AuthCard } from "@/components/auth-card";
+import { sessionUserId } from "@/lib/auth";
+import { db, one } from "@/lib/db";
 
-export default function Login() {
-  return (
-    <div className="login">
-      <div className="card">
-        <span className="logo" aria-hidden="true">mc</span>
-        <h1>Sign in to SapienOs</h1>
-        <p className="muted" style={{ margin: 0 }}>See what changed across your LinkedIn network: new jobs, people leaving a role, promotions.</p>
-        {devAuth() ? (
-          <>
-            <LoginForm action={devLogin} />
-            <span className="small muted">Local development sign-in: any email, no password.</span>
-          </>
-        ) : (
-          <p className="muted">Sign-in uses Supabase Auth in production.</p>
-        )}
-      </div>
-    </div>
-  );
+export default async function Login({ searchParams }: { searchParams: Promise<{ error?: string; next?: string }> }) {
+  const sp = await searchParams;
+  // Already signed in (and the account exists): straight to the app.
+  const uid = await sessionUserId();
+  if (uid && (await one(await db(), "select 1 from auth.users where id = $1", [uid]))) redirect("/");
+  return <AuthCard mode="login" error={sp.error} next={sp.next} />;
 }

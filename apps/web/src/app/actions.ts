@@ -4,12 +4,12 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import type { FieldName } from "@mesh/core";
-import { SESSION_COOKIE, createExtensionToken, currentUser, extensionDeviceHealthy, issueDevToken, type ExtensionCredentials } from "@/lib/auth";
+import { SESSION_COOKIE, createExtensionToken, currentUser, extensionDeviceHealthy, issueSessionToken, type ExtensionCredentials } from "@/lib/auth";
 import { addContactFromLinkedIn, requestRefresh, revokeDevice, setOverride } from "@/lib/contacts";
 import { db, one } from "@/lib/db";
 import { requestConnectionsSync, retryNow, setAutoRefresh, setDailyCap, setUserPaused, switchLinkedInAccount } from "@/lib/linkedin";
 import { addNote, deleteNote, setDone, setKeepInTouch, setReminder, setStarred } from "@/lib/people";
-import { devAuth, env } from "@/lib/env";
+import { devAuth, env, googleConfigured } from "@/lib/env";
 import { HttpError } from "@/lib/http";
 import { bustReadCache } from "@/lib/memo";
 import {
@@ -25,14 +25,14 @@ const message = (e: unknown) => (e instanceof HttpError ? e.message : "Something
 
 // Local development only. Production signs in with Supabase Auth.
 export async function devLogin(_: FormState, form: FormData): Promise<FormState> {
-  if (!devAuth()) return { error: "Dev login is disabled." };
+  if (!devAuth() || googleConfigured()) return { error: "Use Continue with Google." };
   const email = String(form.get("email") ?? "").trim().toLowerCase();
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return { error: "Enter a valid email." };
   const d = await db();
   const user =
     (await one<{ id: string }>(d, "select id from auth.users where email = $1", [email])) ??
     (await one<{ id: string }>(d, "insert into auth.users (email) values ($1) returning id", [email]))!;
-  (await cookies()).set(SESSION_COOKIE, await issueDevToken(user.id), {
+  (await cookies()).set(SESSION_COOKIE, await issueSessionToken(user.id), {
     httpOnly: true,
     sameSite: "lax",
     secure: env().APP_BASE_URL.startsWith("https://"),

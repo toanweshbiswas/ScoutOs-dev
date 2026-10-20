@@ -30,6 +30,16 @@ sign-in. The app refuses `LOCAL_MODE=1` unless `APP_BASE_URL` is localhost, so a
 The embedded database allows one server at a time, so don't also run `pnpm dev` on port 3200 while the service is
 installed.
 
+## Sign in
+
+Log in and sign up are "Continue with Google": the first sign-in creates the account, and an existing account
+with the same email is reused. Set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` in `apps/web/.env.local` (see
+`.env.example`), then `scripts/mac-service.sh restart`. The Mac app signs in through your normal browser (Google
+blocks sign-in inside app windows) and comes back over a `sapienos://` link.
+
+To test sign-in without Google, run `apps/web/scripts/fake-google.mjs` and start the mock instance with
+`GOOGLE_OIDC_TEST_BASE=http://localhost:3299` (development only; ignored by production builds).
+
 ## Mac app
 
 ```bash
