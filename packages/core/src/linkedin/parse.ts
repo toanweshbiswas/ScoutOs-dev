@@ -83,17 +83,21 @@ export function parseTopCard(body: unknown, slug: string): TopCard {
   };
 }
 
-// profilePicture.displayImageReference(.vectorImage | ResolutionResult.vectorImage) -> largest artifact
+// profilePicture.displayImageReference(.vectorImage | ResolutionResult.vectorImage) -> the smallest artifact at
+// least AVATAR_MIN_PX wide (sharp at the app's largest avatar on a Retina screen), else the largest there is.
+// LinkedIn's 800px originals are ~15x the bytes for no visible gain.
+const AVATAR_MIN_PX = 200;
 function pickAvatar(pic: unknown): string | null {
   if (!isObj(pic)) return null;
   const ref = (isObj(pic.displayImageReference) && pic.displayImageReference) ||
     (isObj(pic.displayImageReferenceResolutionResult) && pic.displayImageReferenceResolutionResult);
   const vi = isObj(ref) && isObj(ref.vectorImage) ? ref.vectorImage : null;
   if (!vi || typeof vi.rootUrl !== "string" || !Array.isArray(vi.artifacts)) return null;
-  const best = vi.artifacts
+  const sized = vi.artifacts
     .filter(isObj)
     .filter((a) => typeof a.fileIdentifyingUrlPathSegment === "string")
-    .sort((a, b) => Number(b.width ?? 0) - Number(a.width ?? 0))[0];
+    .sort((a, b) => Number(a.width ?? 0) - Number(b.width ?? 0));
+  const best = sized.find((a) => Number(a.width ?? 0) >= AVATAR_MIN_PX) ?? sized[sized.length - 1];
   if (!best) return null;
   const url = vi.rootUrl + String(best.fileIdentifyingUrlPathSegment);
   return /^https:\/\//.test(url) ? url : null;

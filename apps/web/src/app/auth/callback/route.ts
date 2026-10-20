@@ -2,44 +2,40 @@ import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { SESSION_COOKIE, issueSessionToken, sessionCookie } from "@/lib/auth";
 import { env } from "@/lib/env";
-import { FLOW_COOKIE, SignInError, accountFor, createDesktopCode, finishFlow, readFlow } from "@/lib/google";
+import { FLOW_COOKIE, SignInError, createDesktopCode, finishSignIn, readFlow } from "@/lib/signin";
 
-// Google sends you back here. Logs in (or creates the account), then either sets the session cookie or,
-// for the Mac app, hands a one-time code back to the app over sapienos://.
+// Supabase sends you back here after Google (or Apple). Logs in (the first time also creates the account),
+// then either sets the session cookie or, for the Mac app, hands a one-time code back over sapienos://.
 export async function GET(req: Request) {
   const base = env().APP_BASE_URL;
   const q = new URL(req.url).searchParams;
   const jar = await cookies();
   const flow = await readFlow(jar.get(FLOW_COOKIE)?.value);
   const back = (code: string) => {
-    const res = NextResponse.redirect(`${base}/${flow?.intent === "signup" ? "signup" : "login"}?error=${code}`);
-    res.cookies.delete({ name: FLOW_COOKIE, path: "/auth" });
-    return res;
+    jar.delete({ name: FLOW_COOKIE, path: "/auth" });
+    return NextResponse.redirect(`${base}/${flow?.intent === "signup" ? "signup" : "login"}?error=${code}`);
   };
-  if (!flow || q.get("state") !== flow.state) return back("expired");
+  if (!flow) return back("expired");
   if (q.get("error") || !q.get("code")) return back("denied");
 
   let userId: string;
   let created: boolean;
   try {
-    ({ userId, created } = await accountFor(await finishFlow(flow, q.get("code")!)));
+    ({ userId, created } = await finishSignIn(q.get("code")!));
   } catch (e) {
-    if (!(e instanceof SignInError)) console.error("[auth] google sign-in failed:", e instanceof Error ? e.message : e);
+    if (!(e instanceof SignInError)) console.error("[auth] sign-in failed:", e instanceof Error ? e.message : e);
     return back(e instanceof SignInError ? e.code : "failed");
   }
+  jar.delete({ name: FLOW_COOKIE, path: "/auth" });
 
   if (flow.desktop) {
     const code = await createDesktopCode(userId, flow.desktop);
     const link = `sapienos://auth?code=${encodeURIComponent(code)}`;
-    const res = new NextResponse(desktopPage(link), { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
-    res.cookies.delete({ name: FLOW_COOKIE, path: "/auth" });
-    return res;
+    return new NextResponse(desktopPage(link), { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
   }
 
-  const res = NextResponse.redirect(`${base}${created ? "/?welcome=1" : flow.next}`);
-  res.cookies.set(SESSION_COOKIE, await issueSessionToken(userId), sessionCookie(base.startsWith("https://")));
-  res.cookies.delete({ name: FLOW_COOKIE, path: "/auth" });
-  return res;
+  jar.set(SESSION_COOKIE, await issueSessionToken(userId), sessionCookie(base.startsWith("https://")));
+  return NextResponse.redirect(`${base}${created ? "/?welcome=1" : flow.next}`);
 }
 
 const desktopPage = (link: string) => `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">

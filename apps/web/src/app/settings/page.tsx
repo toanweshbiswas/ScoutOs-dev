@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { logout } from "../actions";
+import { logout, logoutEverywhere } from "../actions";
 import { CloseSettings, PrefToggle, ReminderTime, ThemeChoice } from "@/components/crm-client";
 import { SHORTCUTS } from "@/lib/shortcuts";
 import { SwitchAccountButton } from "@/components/client";
@@ -71,6 +71,17 @@ export default async function Settings({ searchParams }: { searchParams: Promise
                   <div className="set-line">
                     <span>{me?.email ?? "—"}</span>
                     <span className="small muted">{me?.created_at ? `since ${agoText(me.created_at)}` : ""}</span>
+                  </div>
+                  <div className="set-line">
+                    <span className="small muted">Signs out this browser. The other one signs out every browser and the Mac app.</span>
+                    <span style={{ display: "flex", gap: 8, flex: "none" }}>
+                      <form action={logout}>
+                        <button className="btn ghost">Sign out</button>
+                      </form>
+                      <form action={logoutEverywhere}>
+                        <button className="btn ghost">Sign out everywhere</button>
+                      </form>
+                    </span>
                   </div>
                 </div>
                 <h5 className="cap">Show in sidebar</h5>

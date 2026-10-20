@@ -1,11 +1,38 @@
 import { createHash } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { db, one, type Db } from "./db";
 import { env, mockVoyager } from "./env";
 
 // Re-hosts a profile photo so it outlives LinkedIn's expiring CDN links (Mesh: POST /uploads/avatar/from-url).
-// Local disk in development; swap writeBlob/readBlob for Supabase Storage in production.
+// Stored in the private Supabase Storage bucket "avatars" when SUPABASE_SECRET_KEY is set (any hosted
+// server, whose disk doesn't last), otherwise on local disk in AVATAR_DIR. Files are named by content hash.
+export const AVATAR_BUCKET = "avatars";
+let storage: SupabaseClient | undefined;
+function bucket() {
+  const e = env();
+  if (!e.SUPABASE_URL || !e.SUPABASE_SECRET_KEY) return null;
+  storage ??= createClient(e.SUPABASE_URL, e.SUPABASE_SECRET_KEY, { auth: { persistSession: false, autoRefreshToken: false } });
+  return storage.storage.from(AVATAR_BUCKET);
+}
+
+async function writeBlob(file: string, bytes: Buffer, type: string) {
+  const b = bucket();
+  if (!b) {
+    await mkdir(dir(), { recursive: true });
+    return writeFile(path.join(dir(), file), bytes);
+  }
+  const { error } = await b.upload(file, bytes, { contentType: type, upsert: true });
+  if (error) throw new Error(`storage upload: ${error.message}`);
+}
+
+async function readBlob(file: string): Promise<Buffer | null> {
+  const b = bucket();
+  if (!b) return readFile(path.join(dir(), file)).catch(() => null);
+  const { data, error } = await b.download(file);
+  return error || !data ? null : Buffer.from(await data.arrayBuffer());
+}
 const MAX_BYTES = 2 * 1024 * 1024;
 const ALLOWED_HOSTS = [/\.licdn\.com$/i];
 
@@ -37,8 +64,7 @@ export async function rehostAvatar(userId: string, url: string): Promise<string 
     const hash = createHash("sha256").update(img.bytes).digest("hex");
     const ext = img.type === "image/svg+xml" ? "svg" : img.type.split("/")[1];
     const file = `${hash}.${ext}`;
-    await mkdir(dir(), { recursive: true });
-    await writeFile(path.join(dir(), file), img.bytes);
+    await writeBlob(file, img.bytes, img.type);
     const d = await db();
     const row = await one<{ id: string }>(
       d,
@@ -58,5 +84,6 @@ export async function readAvatar(d: Db, userId: string, id: string): Promise<{ b
   if (!row) return null;
   const ext = path.extname(row.storage_path).slice(1);
   const type = ext === "svg" ? "image/svg+xml" : `image/${ext}`;
-  return { bytes: await readFile(path.join(dir(), path.basename(row.storage_path))), type };
+  const bytes = await readBlob(path.basename(row.storage_path));
+  return bytes ? { bytes, type } : null;
 }

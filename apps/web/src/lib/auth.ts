@@ -2,59 +2,93 @@ import { createHash, randomBytes } from "node:crypto";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { cache } from "react";
-import { createRemoteJWKSet, jwtVerify, SignJWT, type JWTPayload } from "jose";
+import { jwtVerify, SignJWT } from "jose";
 import { db, one } from "./db";
 import { env } from "./env";
 import { HttpError } from "./http";
 import { ensureLinkedInAccount } from "./linkedin";
 
 export const SESSION_COOKIE = "session";
-let jwks: ReturnType<typeof createRemoteJWKSet> | undefined;
 
-async function verify(token: string): Promise<string | null> {
-  let payload: JWTPayload;
+// The session cookie is a signed token whose id (jti) is a row in user_sessions, so signing out revokes it on
+// the server. Returns the session for a token that is signed, unexpired, not revoked, and whose account exists.
+async function verify(token: string): Promise<{ userId: string; sessionId: string } | null> {
+  const key = env().AUTH_JWT_SECRET;
+  if (!key) return null;
+  let sub: string | undefined, jti: string | undefined;
   try {
-    const e = env();
-    if (e.SUPABASE_JWKS_URL) {
-      jwks ??= createRemoteJWKSet(new URL(e.SUPABASE_JWKS_URL));
-      ({ payload } = await jwtVerify(token, jwks, { issuer: e.SUPABASE_JWT_ISSUER, audience: "authenticated" }));
-    } else if (e.AUTH_JWT_SECRET) {
-      ({ payload } = await jwtVerify(token, new TextEncoder().encode(e.AUTH_JWT_SECRET), { audience: "authenticated" }));
-    } else {
-      return null;
-    }
+    ({ payload: { sub, jti } } = await jwtVerify(token, new TextEncoder().encode(key), { audience: "authenticated" }));
   } catch {
     return null;
   }
-  return payload.sub ?? null;
+  if (!sub || !jti || !/^[0-9a-f-]{36}$/.test(jti)) return null;
+  const d = await db();
+  const row = await one<{ last_seen_at: Date | null }>(
+    d,
+    `select s.last_seen_at from user_sessions s join auth.users u on u.id = s.user_id
+      where s.id = $1 and s.user_id = $2 and s.revoked_at is null and s.expires_at > now()`,
+    [jti, sub],
+  );
+  if (!row) return null;
+  // When it was last used, recorded at most every 10 minutes; never holds up the page.
+  if (!row.last_seen_at || Date.now() - row.last_seen_at.getTime() > 600_000) {
+    void d.query("update user_sessions set last_seen_at = now() where id = $1", [jti]).catch(() => {});
+  }
+  return { userId: sub, sessionId: jti };
 }
+
+const readSession = cache(async () => {
+  const token = (await cookies()).get(SESSION_COOKIE)?.value;
+  return token ? verify(token) : null;
+});
 
 // The signed-in user from the session cookie, or null. For route handlers that must not redirect.
 export async function sessionUserId(): Promise<string | null> {
-  const token = (await cookies()).get(SESSION_COOKIE)?.value;
-  return token ? verify(token) : null;
+  return (await readSession())?.userId ?? null;
 }
 
 // Web pages and server actions: the signed-in user from the session cookie, or redirect to /login.
-// A valid cookie for an account that no longer exists (a deleted user, another database) also goes to /login.
+// A revoked or expired session, or one for an account that no longer exists, also goes to /login.
 export const currentUser = cache(async (): Promise<{ userId: string }> => {
-  const token = (await cookies()).get(SESSION_COOKIE)?.value;
-  const userId = token ? await verify(token) : null;
-  if (!userId || !(await one(await db(), "select 1 from auth.users where id = $1", [userId]))) redirect("/login");
-  return { userId };
+  const s = await readSession();
+  if (!s) redirect("/login");
+  return { userId: s.userId };
 });
 
-// Signs the 30-day session for a user (local accounts; Supabase issues its own in that setup).
-export async function issueSessionToken(userId: string): Promise<string> {
+// Starts a 30-day session for a user and returns the signed token for the session cookie.
+export async function issueSessionToken(userId: string, client: "web" | "desktop" = "web"): Promise<string> {
   const secret = env().AUTH_JWT_SECRET;
   if (!secret) throw new Error("AUTH_JWT_SECRET is required to sign sessions");
+  const row = (await one<{ id: string }>(
+    await db(),
+    "insert into user_sessions (user_id, expires_at, client) values ($1, now() + interval '30 days', $2) returning id",
+    [userId, client],
+  ))!;
   return new SignJWT({ role: "authenticated" })
     .setProtectedHeader({ alg: "HS256" })
     .setSubject(userId)
+    .setJti(row.id)
     .setAudience("authenticated")
     .setIssuedAt()
     .setExpirationTime("30d")
     .sign(new TextEncoder().encode(secret));
+}
+
+// Signs out this browser: revokes its session on the server and deletes the cookie.
+export async function endSession(): Promise<void> {
+  const jar = await cookies();
+  const s = await readSession();
+  if (s) await (await db()).query("update user_sessions set revoked_at = now() where id = $1 and revoked_at is null", [s.sessionId]);
+  jar.delete(SESSION_COOKIE);
+}
+
+// Signs out every browser and the Mac app for this user, and unpairs every sync device (Mac app, extension);
+// they pair again on their own the next time you sign in there.
+export async function endAllSessions(userId: string): Promise<void> {
+  const d = await db();
+  await d.query("update user_sessions set revoked_at = now() where user_id = $1 and revoked_at is null", [userId]);
+  await d.query("update extension_devices set revoked_at = now() where user_id = $1 and revoked_at is null", [userId]);
+  (await cookies()).delete(SESSION_COOKIE);
 }
 
 export const sessionCookie = (secure: boolean) => ({ httpOnly: true, sameSite: "lax" as const, secure, path: "/", maxAge: 30 * 24 * 3600 });

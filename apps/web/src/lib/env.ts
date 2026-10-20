@@ -8,10 +8,16 @@ const schema = z.object({
   DATABASE_URL: z.string().optional(),
   PGLITE_DIR: z.string().default(".pglite"),
 
-  // Session tokens. Local: HS256 secret + dev login. Production: Supabase JWKS.
+  // Signs the app's own 30-day sessions (HS256), issued after Supabase confirms who you are.
   AUTH_JWT_SECRET: z.string().min(32).optional(),
-  SUPABASE_JWKS_URL: z.string().url().optional(),
-  SUPABASE_JWT_ISSUER: z.string().optional(),
+  // Supabase Auth (sign-in with Google; Apple later). Needs DATABASE_URL pointing at the same project,
+  // since the accounts live in its auth.users. The publishable (or legacy anon) key, not the secret one.
+  SUPABASE_URL: z.string().url().optional(),
+  SUPABASE_PUBLISHABLE_KEY: z.string().optional(),
+  // Server-only secret key (sb_secret_…, or the legacy service_role key): profile photos go to Supabase
+  // Storage when it's set, which a hosted server needs. Never sent to the browser.
+  SUPABASE_SECRET_KEY: z.string().optional(),
+  // No-password sign-in for local development on the embedded database, when Supabase isn't set up.
   DEV_AUTH: z.enum(["0", "1"]).default("0"),
   // 1 = a single-user install on this computer: a production build that still uses the embedded database
   // and email-only dev sign-in. Refused unless APP_BASE_URL is localhost, so it can never face the internet.
@@ -25,14 +31,8 @@ const schema = z.object({
   // 1 = the extension uploads raw LinkedIn responses to .captures/ for parser work. Ignored in production.
   CAPTURE_VOYAGER: z.enum(["0", "1"]).default("0"),
 
-  // Sign in with Google (OAuth client of type "Web application" in Google Cloud Console). The redirect URI
-  // to register is APP_BASE_URL + /auth/google/callback.
-  GOOGLE_CLIENT_ID: z.string().optional(),
-  GOOGLE_CLIENT_SECRET: z.string().optional(),
-  // Optional: who may sign up, comma-separated emails or @domains. Unset = any verified Google account.
+  // Optional: who may sign up, comma-separated emails or @domains. Unset = any verified account.
   ALLOWED_EMAILS: z.string().optional(),
-  // Development only: a stand-in OpenID provider for tests (authorize/token/jwks under this URL). Ignored in production.
-  GOOGLE_OIDC_TEST_BASE: z.string().url().optional(),
 
   // Optional: answers on the Ask page with Claude instead of keyword matching. The question and a short
   // summary of the best-matching contacts (name, headline, roles, skills, location) are sent to Anthropic.
@@ -58,6 +58,6 @@ export const isProd = () => env().NODE_ENV === "production";
 export const mockVoyager = () => !isProd() && env().MOCK_VOYAGER === "1";
 export const captureVoyager = () => !isProd() && env().CAPTURE_VOYAGER === "1";
 export const localMode = () => env().LOCAL_MODE === "1";
-export const googleConfigured = () => Boolean(env().GOOGLE_CLIENT_ID && env().GOOGLE_CLIENT_SECRET);
-// Dev sign-in: development, or a localhost-only local install.
-export const devAuth = () => (!isProd() || localMode()) && env().DEV_AUTH === "1";
+export const supabaseConfigured = () => Boolean(env().SUPABASE_URL && env().SUPABASE_PUBLISHABLE_KEY && env().DATABASE_URL);
+// Dev sign-in: development, or a localhost-only local install, and only while Supabase isn't set up.
+export const devAuth = () => (!isProd() || localMode()) && env().DEV_AUTH === "1" && !supabaseConfigured();

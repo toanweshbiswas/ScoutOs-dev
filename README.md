@@ -24,21 +24,23 @@ scripts/mac-service.sh restart         # after changing .env.local
 scripts/mac-service.sh uninstall
 ```
 
-The production build runs with `LOCAL_MODE=1`, which keeps the embedded database (`.pglite`) and the email-only dev
-sign-in. The app refuses `LOCAL_MODE=1` unless `APP_BASE_URL` is localhost, so a hosted deployment can't use it.
+The production build runs with `LOCAL_MODE=1`, which allows a production build on localhost; without `DATABASE_URL`
+it uses the embedded database (`.pglite`) and the email-only dev sign-in. The app refuses `LOCAL_MODE=1` unless `APP_BASE_URL` is localhost, so a hosted deployment can't use it.
 
 The embedded database allows one server at a time, so don't also run `pnpm dev` on port 3200 while the service is
 installed.
 
 ## Sign in
 
-Log in and sign up are "Continue with Google": the first sign-in creates the account, and an existing account
-with the same email is reused. Set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` in `apps/web/.env.local` (see
-`.env.example`), then `scripts/mac-service.sh restart`. The Mac app signs in through your normal browser (Google
-blocks sign-in inside app windows) and comes back over a `sapienos://` link.
+Log in and sign up go through Supabase Auth ("Continue with Google"; Apple later): the first sign-in creates the
+account. Accounts and all data live in the Supabase project. In `apps/web/.env.local` set `DATABASE_URL` (Connect →
+Session pooler), `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` (see `.env.example`), run `pnpm --filter web db:migrate`,
+then `scripts/mac-service.sh restart`. In Supabase, enable Google under Authentication → Sign In / Providers and add
+`http://localhost:3200/auth/callback` under URL Configuration → Redirect URLs. The Mac app signs in through your
+normal browser (Google blocks sign-in inside app windows) and comes back over a `sapienos://` link.
 
-To test sign-in without Google, run `apps/web/scripts/fake-google.mjs` and start the mock instance with
-`GOOGLE_OIDC_TEST_BASE=http://localhost:3299` (development only; ignored by production builds).
+Without those settings the app runs on the embedded database with a no-password local sign-in (`DEV_AUTH=1`),
+for development only.
 
 ## Mac app
 

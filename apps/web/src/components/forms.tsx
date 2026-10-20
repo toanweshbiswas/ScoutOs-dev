@@ -188,18 +188,74 @@ export function PairButton({ pair }: { pair: (client: "desktop" | "extension") =
   );
 }
 
-// Shown at the top of every page inside the Mac app while it isn't signed in to LinkedIn.
-export function LinkedInSignInBanner() {
+// Shown at the top of every page until LinkedIn is linked, with the way to connect for wherever you are:
+// inside the Mac app (sign in to LinkedIn in its window), in Chrome with the extension (sign in to linkedin.com
+// there), or in a plain browser (open the Mac app, or install the extension).
+type LinkedInState = "connected" | "syncing" | "paused" | "signed_out" | "not_linked" | "no_device";
+export function LinkedInSignInBanner({ state }: { state: LinkedInState }) {
   const { ext, command } = useExtension();
-  if (!ext.desktop || ext.linkedInSession !== false) return null;
+  const [steps, setSteps] = useState(false);
+  const linked = state === "connected" || state === "syncing" || state === "paused";
+  if (ext.detected === null) return null;
+
+  // Mac app: it holds the LinkedIn login, so this button is all it takes.
+  if (ext.desktop) {
+    if (ext.linkedInSession === false || state === "signed_out") {
+      return (
+        <Bar text={<><b>Connect LinkedIn.</b> Sign in with your own LinkedIn account to sync your connections.</>}>
+          <button className="btn" onClick={() => command("mesh-ext:linkedin-login")}>Sign in to LinkedIn</button>
+        </Bar>
+      );
+    }
+    if (!linked && !ext.paired) return <Bar text="Connecting the Mac app to your account…" />;
+    if (!linked) {
+      return (
+        <Bar text="Signed in to LinkedIn. Linking your account, this takes a few seconds…">
+          <button className="btn ghost" onClick={() => command("mesh-ext:run")}>Sync now</button>
+        </Bar>
+      );
+    }
+    return null;
+  }
+  if (linked) return null;
+
+  // Chrome with the extension: it syncs with the LinkedIn login in this browser.
+  if (ext.detected) {
+    return (
+      <Bar text={<><b>Connect LinkedIn.</b> The extension syncs with your LinkedIn login in this browser. Sign in to linkedin.com here; syncing starts within a minute.</>}>
+        <a className="btn" href="https://www.linkedin.com/login" target="_blank" rel="noreferrer">Sign in to LinkedIn</a>
+      </Bar>
+    );
+  }
+
+  // Plain browser: nothing here can reach LinkedIn, so point at the two things that can.
   return (
-    <div className="notice" style={{ display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap", justifyContent: "space-between" }}>
-      <span>
-        <b>Not signed in to LinkedIn.</b> Sign in with your own account to sync your connections.
-      </span>
-      <button className="btn" onClick={() => command("mesh-ext:linkedin-login")}>
-        Sign in to LinkedIn
-      </button>
+    <Bar
+      text={
+        <>
+          <b>Connect LinkedIn.</b> SapienOs syncs LinkedIn through the Mac app, which signs in with your LinkedIn account, or
+          through the Chrome extension.
+          {steps && (
+            <ol className="small" style={{ margin: "8px 0 0", paddingLeft: 18, lineHeight: "20px" }}>
+              <li>In Chrome, open <code>chrome://extensions</code> and turn on <b>Developer mode</b> (top right).</li>
+              <li>Click <b>Load unpacked</b> and choose the folder <code>apps/extension/dist</code> in SapienOs.</li>
+              <li>Sign in to linkedin.com in Chrome, then open SapienOs in Chrome. It connects by itself.</li>
+            </ol>
+          )}
+        </>
+      }
+    >
+      <a className="btn" href="sapienos://open">Open the Mac app</a>
+      {!steps && <button className="btn ghost" onClick={() => setSteps(true)}>Use the Chrome extension</button>}
+    </Bar>
+  );
+}
+
+function Bar({ text, children }: { text: React.ReactNode; children?: React.ReactNode }) {
+  return (
+    <div className="notice li-bar" role="status">
+      <span style={{ minWidth: 0 }}>{text}</span>
+      {children && <span style={{ display: "flex", gap: 8, flex: "none" }}>{children}</span>}
     </div>
   );
 }

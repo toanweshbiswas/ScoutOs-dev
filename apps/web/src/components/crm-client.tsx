@@ -32,10 +32,13 @@ function useOutside(open: boolean, close: () => void) {
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && close();
-    document.addEventListener("click", close);
+    // Closes after the click has finished: React listens on the document too (so stopPropagation inside a
+    // menu doesn't stop this), and closing mid-click would remove a menu's form before it submits (Sign out).
+    const onClick = () => setTimeout(close, 0);
+    document.addEventListener("click", onClick);
     document.addEventListener("keydown", onKey);
     return () => {
-      document.removeEventListener("click", close);
+      document.removeEventListener("click", onClick);
       document.removeEventListener("keydown", onKey);
     };
   }, [open, close]);
@@ -270,6 +273,52 @@ export function AccountMenu({ initial, unread, activity, version }: { initial: s
               <button role="menuitem">{Icon.logout(16)}Sign out</button>
             </form>
           </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// The workspace name at the top of the sidebar: who you're signed in as, and Sign out. Always on screen,
+// unlike the account menu in the details panel, which narrow windows and some pages hide.
+export function WorkspaceMenu({ workspace, email }: { workspace: string; email: string | null }) {
+  const [open, setOpen] = useState(false);
+  useOutside(open, () => setOpen(false));
+  return (
+    <div className="ws-wrap">
+      <button
+        className="ws"
+        aria-haspopup="true"
+        aria-expanded={open}
+        title={email ?? workspace}
+        onClick={(e) => {
+          e.stopPropagation();
+          setOpen(!open);
+        }}
+      >
+        <i />
+        <span style={{ overflow: "hidden", textOverflow: "ellipsis" }}>{workspace}</span>
+      </button>
+      {open && (
+        <div className="menu ws-pop" role="menu" onClick={(e) => e.stopPropagation()}>
+          {email && (
+            <div className="mh">
+              <div className="cap">Signed in as</div>
+              <div className="ws-email">{email}</div>
+            </div>
+          )}
+          <Link href="/settings" className="mitem" role="menuitem" onClick={() => setOpen(false)}>
+            {Icon.settings(16)}Settings
+          </Link>
+          <Link href="/runs" className="mitem" role="menuitem" onClick={() => setOpen(false)}>
+            {Icon.runs(16)}Sync &amp; limits
+          </Link>
+          <div className="msep" />
+          <form action={logout}>
+            <button role="menuitem" style={{ width: "100%" }}>
+              {Icon.logout(16)}Sign out
+            </button>
+          </form>
         </div>
       )}
     </div>

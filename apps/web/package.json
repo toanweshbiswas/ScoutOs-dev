@@ -6,11 +6,16 @@
     "dev": "next dev -p 3200",
     "build": "next build",
     "start": "next start -p 3200",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "db:migrate": "node --env-file=.env.local scripts/db-migrate.mjs",
+    "db:copy-local": "node --env-file=.env.local scripts/copy-local-data.mjs",
+    "avatars:upload": "node --env-file=.env.local scripts/upload-avatars.mjs"
   },
   "dependencies": {
     "@electric-sql/pglite": "^0.5.10",
     "@mesh/core": "workspace:*",
+    "@supabase/ssr": "0.12.7",
+    "@supabase/supabase-js": "2.117.2",
     "d3-geo": "3.1.1",
     "jose": "^6.2.12",
     "next": "16.4.2",

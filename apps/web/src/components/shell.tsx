@@ -6,7 +6,7 @@ import { GROUP_COLORS, loadActivity, loadGroups, loadPrefs } from "@/lib/crm";
 import { db, one } from "@/lib/db";
 import { loadFeed, loadPeople, loadRunPanel } from "@/lib/feed";
 import { CollapseButton, NavLink, NavSearch, RestoreCollapsed, RunControls, Toaster } from "./client";
-import { AccountMenu, CreateMenu, Shortcuts } from "./crm-client";
+import { AccountMenu, CreateMenu, Shortcuts, WorkspaceMenu } from "./crm-client";
 import { LinkedInSignInBanner } from "./forms";
 import { ACCOUNT_STATE, AppMark, Avatar, Icon, ago, agoText, bucket } from "./ui";
 import { SIGNAL_LABEL } from "@mesh/core";
@@ -57,10 +57,7 @@ export async function Shell({
           <div className="nav-top">
             <CollapseButton />
           </div>
-          <div className="ws" title={me?.email ?? workspace}>
-            <i />
-            <span style={{ overflow: "hidden", textOverflow: "ellipsis" }}>{workspace}</span>
-          </div>
+          <WorkspaceMenu workspace={workspace} email={me?.email ?? null} />
           <Suspense>
             <NavSearch />
           </Suspense>
@@ -128,7 +125,7 @@ export async function Shell({
           </div>
         </nav>
         <main id="main">
-          <LinkedInSignInBanner />
+          <LinkedInSignInBanner state={run.linkedin.state} />
           {children}
         </main>
         <aside aria-label="Details">
@@ -167,7 +164,7 @@ function runStatus(run: Awaited<ReturnType<typeof loadRunPanel>>): { text: strin
   if (run.userPaused) return { text: "Paused until you resume", paused: true };
   if (run.status === "needs_auth") return { text: "Signed out of LinkedIn: sign in again in the app", paused: true };
   if (run.pausedUntil) return { text: `LinkedIn asked us to slow down · resumes ${run.pausedUntil.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`, paused: true };
-  if (run.status === "disconnected") return { text: "Not connected: open the Mac app or extension", paused: true };
+  if (run.status === "disconnected") return { text: "LinkedIn not connected: see Connect LinkedIn above", paused: true };
   if (run.syncing) return { text: `Importing connections · ${run.connectionsSynced}${run.connectionsTotal ? ` of ${run.connectionsTotal}` : ""}`, paused: false };
   if (run.fetchedToday >= run.dailyCap) return { text: "Daily limit reached · continues tomorrow", paused: true };
   if (run.queued > 0) return { text: `Fetching full profiles · ${run.pace} · ${run.queued} waiting`, paused: false };

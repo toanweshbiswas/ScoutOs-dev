@@ -1,20 +1,20 @@
 import Link from "next/link";
 import { devLogin } from "@/app/actions";
 import { LoginForm } from "./forms";
-import { devAuth, googleConfigured } from "@/lib/env";
+import { devAuth, supabaseConfigured } from "@/lib/env";
 
 const ERRORS: Record<string, string> = {
-  denied: "Google sign-in was cancelled.",
+  denied: "Sign-in was cancelled.",
   expired: "That sign-in took too long or was already used. Try again.",
-  unverified: "That Google account's email isn't verified.",
-  not_allowed: "That Google account isn't allowed to use this SapienOs.",
-  failed: "Couldn't finish signing in with Google. Try again.",
-  setup: "Google sign-in isn't set up on this server yet.",
+  unverified: "That account's email isn't verified.",
+  not_allowed: "That account isn't allowed to use this SapienOs.",
+  failed: "Couldn't finish signing in. Try again.",
+  setup: "Sign-in isn't set up on this server yet.",
 };
 
-// Log in and sign up are the same Google button: the first sign-in creates your account.
-export function AuthCard({ mode, error, next }: { mode: "login" | "signup"; error?: string; next?: string }) {
-  const google = googleConfigured();
+// Log in and sign up are the same buttons (Supabase Auth): the first sign-in creates your account.
+export function AuthCard({ mode, error, next, signedOut }: { mode: "login" | "signup"; error?: string; next?: string; signedOut?: boolean }) {
+  const ready = supabaseConfigured();
   const href = `/auth/google?${new URLSearchParams({ intent: mode, ...(next ? { next } : {}) })}`;
   return (
     <div className="login">
@@ -26,27 +26,32 @@ export function AuthCard({ mode, error, next }: { mode: "login" | "signup"; erro
             ? "Keep up with your network: new jobs, people leaving a role, promotions and who's starting something."
             : "Welcome back. See what changed across your network."}
         </p>
+        {signedOut && !error && (
+          <p className="notice" role="status" style={{ margin: 0 }}>
+            You're signed out.
+          </p>
+        )}
         {error && ERRORS[error] && (
           <div className="err" role="alert">
             {ERRORS[error]}
           </div>
         )}
-        {google ? (
+        {ready ? (
           <a className="gbtn" href={href}>
             <GoogleG />
             {mode === "signup" ? "Sign up with Google" : "Continue with Google"}
           </a>
         ) : (
           <p className="notice" style={{ margin: 0 }}>
-            Google sign-in needs a Google OAuth client: set <code>GOOGLE_CLIENT_ID</code> and <code>GOOGLE_CLIENT_SECRET</code> in{" "}
-            <code>apps/web/.env.local</code>.
+            Sign-in needs Supabase: set <code>SUPABASE_URL</code>, <code>SUPABASE_PUBLISHABLE_KEY</code> and <code>DATABASE_URL</code>{" "}
+            in <code>apps/web/.env.local</code>.
           </p>
         )}
-        {/* Until Google is set up, the local no-password sign-in keeps you from being locked out. */}
-        {!google && devAuth() && (
+        {/* Until Supabase is set up, the local no-password sign-in keeps you from being locked out. */}
+        {!ready && devAuth() && (
           <>
             <LoginForm action={devLogin} />
-            <span className="small muted">Temporary local sign-in, goes away once Google sign-in is set up.</span>
+            <span className="small muted">Temporary local sign-in, goes away once Supabase sign-in is set up.</span>
           </>
         )}
         <span className="small muted auth-switch">
@@ -61,7 +66,7 @@ export function AuthCard({ mode, error, next }: { mode: "login" | "signup"; erro
           )}
         </span>
         <span className="small muted" style={{ fontSize: 11 }}>
-          We only use your Google name, email and photo to sign you in.
+          We only use your name, email and photo to sign you in.
         </span>
       </div>
     </div>

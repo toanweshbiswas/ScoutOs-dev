@@ -92,6 +92,8 @@ function handleAuthLink(link: string) {
   let code: string | null = null;
   try {
     const u = new URL(link);
+    // sapienos://open, from "Open the Mac app" on the web page: just bring the window up.
+    if (u.protocol === `${PROTOCOL}:` && u.hostname === "open") return showMain();
     if (u.protocol === `${PROTOCOL}:` && u.hostname === "auth") code = u.searchParams.get("code");
   } catch {
     return;
@@ -148,6 +150,12 @@ function showMain() {
       void shell.openExternal(url);
     }
   });
+  // Signing out of SapienOs on the page (any Sign out button) also stops syncing for that account.
+  const onNavigate = (_e: unknown, url: string) => {
+    if (isSignedOutPage(url)) void stopSyncAfterSignOut();
+  };
+  mainWindow.webContents.on("did-navigate", onNavigate);
+  mainWindow.webContents.on("did-navigate-in-page", onNavigate);
   // Closing the window keeps the app (and syncing) alive in the menu bar.
   mainWindow.on("close", (e) => {
     if (!quitting) {
@@ -156,6 +164,36 @@ function showMain() {
     }
   });
   mainWindow.on("closed", () => (mainWindow = null));
+}
+
+// ───────────── signing out of SapienOs ─────────────
+
+const isSignedOutPage = (url: string) => {
+  try {
+    const u = new URL(url);
+    return u.origin === APP_URL && u.pathname === "/login" && u.searchParams.get("signed_out") === "1";
+  } catch {
+    return false;
+  }
+};
+
+// Forgets this Mac's sync pairing, so nothing syncs for an account that isn't signed in here. Signing in
+// again pairs it again automatically.
+async function stopSyncAfterSignOut() {
+  if ((await agent.state()).paired) await agent.unpair();
+}
+
+// Menu bar → "Sign out of SapienOs": ends the session on the server (from the window, which holds the
+// cookie), then shows the login page.
+async function signOutOfApp() {
+  showMain();
+  const wc = mainWindow!.webContents;
+  if (wc.getURL().startsWith(APP_URL)) {
+    await wc.executeJavaScript(`fetch("/auth/signout", { method: "POST", redirect: "manual" }).catch(() => {})`).catch(() => {});
+  }
+  await wc.session.cookies.remove(APP_URL, "session").catch(() => {});
+  await stopSyncAfterSignOut();
+  void mainWindow?.loadURL(`${APP_URL}/login?signed_out=1`);
 }
 
 // The window shows a live web app, so it has to survive the server being down or restarting:
@@ -282,6 +320,7 @@ async function updateTray() {
       { label: status, enabled: false },
       { type: "separator" },
       { label: `Open ${APP_NAME}`, click: showMain },
+      { label: `Sign out of ${APP_NAME}`, click: () => void signOutOfApp() },
       s.linkedInSession
         ? { label: "Sign out of LinkedIn", click: () => void agent.signOutOfLinkedIn() }
         : { label: "Sign in to LinkedIn…", click: openLinkedInLogin },
@@ -310,6 +349,8 @@ function setAppMenu() {
         label: APP_NAME,
         submenu: [
           { role: "about", label: `About ${APP_NAME}` },
+          { type: "separator" },
+          { label: `Sign out of ${APP_NAME}`, click: () => void signOutOfApp() },
           { type: "separator" },
           { role: "hide", label: `Hide ${APP_NAME}` },
           { role: "hideOthers" },
