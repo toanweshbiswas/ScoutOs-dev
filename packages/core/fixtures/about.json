@@ -1,0 +1,13 @@
+{
+  "data": { "data": { "identityDashProfileCardsByInitialCards": { "*elements": ["urn:li:fsd_profileCard:(ACoAAJaneDemo,ABOUT,en_US)"] } } },
+  "included": [
+    {
+      "$type": "com.linkedin.voyager.dash.identity.profile.tetris.Card",
+      "entityUrn": "urn:li:fsd_profileCard:(ACoAAJaneDemo,ABOUT,en_US)",
+      "topComponents": [
+        { "components": { "headerComponent": { "title": { "text": "About" } } } },
+        { "components": { "textComponent": { "text": { "text": "Early-stage investor. Previously built payments products." } } } }
+      ]
+    }
+  ]
+}

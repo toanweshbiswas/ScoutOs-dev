@@ -1,0 +1,178 @@
+{
+ "data": {
+  "entityUrn": "urn:li:collectionResponse:FAKE0000=",
+  "paging": {
+   "count": 10,
+   "start": 0,
+   "links": []
+  },
+  "*elements": [
+   "urn:li:fsd_profile:FAKE0001"
+  ],
+  "$type": "com.linkedin.restli.common.CollectionResponse"
+ },
+ "included": [
+  {
+   "paging": {
+    "count": 10,
+    "start": 0,
+    "links": [],
+    "$recipeTypes": [
+     "com.linkedin.voyager.dash.deco.common.FullPaging"
+    ],
+    "$type": "com.linkedin.restli.common.CollectionMetadata"
+   },
+   "entityUrn": "urn:li:collectionResponse:FAKE0002=",
+   "$recipeTypes": [
+    "com.linkedin.deco.recipe.anonymous.Anon1418218873"
+   ],
+   "elements": [],
+   "$type": "com.linkedin.restli.common.CollectionResponse"
+  },
+  {
+   "countryUrn": null,
+   "defaultLocalizedNameWithoutCountryName": "xxxxx",
+   "entityUrn": "urn:li:fsd_geo:900003",
+   "$recipeTypes": [
+    "com.linkedin.deco.recipe.anonymous.Anon1745422644"
+   ],
+   "defaultLocalizedName": "xxxxx",
+   "$type": "com.linkedin.voyager.dash.common.Geo"
+  },
+  {
+   "followPrimarySettingEnabled": false,
+   "fullLastNameShown": true,
+   "showPremiumSubscriberBadge": null,
+   "formerNameVisibilitySetting": "xxxxxx",
+   "discloseAsProfileViewer": "xxxxxxxxxxxxx",
+   "messagingSeenReceipts": null,
+   "allowProfileEditBroadcasts": true,
+   "messagingTypingIndicators": null,
+   "eligibleForOneClickFollow": true,
+   "entityUrn": "urn:li:fsd_privacySettings:singleton",
+   "publicProfilePictureVisibilitySetting": "xxxxxx",
+   "pronounVisibilitySetting": "xxxxxxx",
+   "requireReferral": null,
+   "showPublicProfile": true,
+   "$recipeTypes": [
+    "com.linkedin.voyager.dash.deco.identity.profile.ViewerPrivacySettingsForInjection"
+   ],
+   "$type": "com.linkedin.voyager.dash.identity.profile.PrivacySettings",
+   "allowOpenProfile": true,
+   "profilePictureVisibilitySetting": "xxxxxx",
+   "namePronunciationVisibilitySetting": "xxxxxxx"
+  },
+  {
+   "birthDateOn": null,
+   "objectUrn": "urn:li:member:900004",
+   "multiLocaleLastName": {
+    "en_US": "xxxxxxxx"
+   },
+   "pronounUnion": {
+    "standardizedPronoun": "THEY_THEM"
+   },
+   "*educationCard": "urn:li:fsd_profileCard:(FAKE0001,EDUCATION,en_US)",
+   "tempStatusExpiredAtUnion": null,
+   "multiLocaleFirstName": {
+    "en_US": "xxxxxxxxxxx"
+   },
+   "multiLocaleTempStatus": null,
+   "experienceCardUrn": "urn:li:fsd_profileCard:(FAKE0001,EXPERIENCE,en_US)",
+   "headlineGeneratedSuggestionDelegateUrn": "urn:li:fsu_profileActionDelegate:900005",
+   "publicIdentifier": "real-shape-demo",
+   "topVoiceBadge": null,
+   "*memberRelationship": "urn:li:fsd_memberRelationship:FAKE0001",
+   "versionTag": "1774723934",
+   "showFollowerCount": false,
+   "profilePicture": {
+    "a11yText": "xxxxxxxxxxxxxxxxxxxx",
+    "$recipeTypes": [
+     "com.linkedin.voyager.dash.deco.identity.profile.ProfilePhotoDecoSpecEditableProfilePicture"
+    ],
+    "$type": "com.linkedin.voyager.dash.identity.profile.PhotoFilterPicture"
+   },
+   "firstName": "xxxxxxxxxxx",
+   "idvAdditionalNameConsent": false,
+   "multiLocaleMaidenName": null,
+   "showVerificationBadge": false,
+   "*profileGeneratedSuggestionPromo": "urn:li:collectionResponse:FAKE0002=",
+   "multiLocaleHeadline": {
+    "en_US": "xxxxxxxxxxxxxxx"
+   },
+   "lastName": "xxxxxxxx",
+   "memorialized": false,
+   "*experienceCard": "urn:li:fsd_profileCard:(FAKE0001,EXPERIENCE,en_US)",
+   "showPremiumSubscriberBadge": false,
+   "tempStatusEmoji": null,
+   "memberPostAnalytics": null,
+   "premium": true,
+   "influencer": false,
+   "entityUrn": "urn:li:fsd_profile:FAKE0001",
+   "headline": "xxxxxxxxxxxxxxx",
+   "creator": false,
+   "supportedLocales": [
+    {
+     "country": "US",
+     "language": "en",
+     "$recipeTypes": [
+      "com.linkedin.voyager.dash.deco.common.Locale"
+     ],
+     "$type": "com.linkedin.common.Locale"
+    }
+   ],
+   "creatorInfo": null,
+   "$recipeTypes": [
+    "com.linkedin.voyager.dash.deco.identity.profile.WebTopCardCore"
+   ],
+   "$type": "com.linkedin.voyager.dash.identity.profile.Profile",
+   "coverPhotoItems": [],
+   "geoLocation": {
+    "*geo": "urn:li:fsd_geo:900003",
+    "$recipeTypes": [
+     "com.linkedin.deco.recipe.anonymous.Anon2049076601"
+    ],
+    "geoUrn": "urn:li:fsd_geo:900003",
+    "$type": "com.linkedin.voyager.dash.identity.profile.ProfileGeoLocation"
+   },
+   "*privacySettings": "urn:li:fsd_privacySettings:singleton",
+   "tempStatus": null,
+   "primaryLocale": {
+    "country": "US",
+    "language": "en",
+    "$recipeTypes": [
+     "com.linkedin.voyager.dash.deco.common.LocaleFull"
+    ],
+    "$type": "com.linkedin.common.Locale"
+   },
+   "educationCardUrn": "urn:li:fsd_profileCard:(FAKE0001,EDUCATION,en_US)",
+   "backgroundPicture": null
+  },
+  {
+   "entityUrn": "urn:li:fsd_profileCard:(FAKE0001,EXPERIENCE,en_US)",
+   "$recipeTypes": [
+    "com.linkedin.deco.recipe.anonymous.Anon1052602939"
+   ],
+   "$type": "com.linkedin.voyager.dash.identity.profile.tetris.Card"
+  },
+  {
+   "entityUrn": "urn:li:fsd_profileCard:(FAKE0001,EDUCATION,en_US)",
+   "$recipeTypes": [
+    "com.linkedin.deco.recipe.anonymous.Anon1052602939"
+   ],
+   "$type": "com.linkedin.voyager.dash.identity.profile.tetris.Card"
+  },
+  {
+   "memberRelationshipUnion": {
+    "self": {
+     "$type": "com.linkedin.restli.common.EmptyRecord"
+    }
+   },
+   "entityUrn": "urn:li:fsd_memberRelationship:FAKE0001",
+   "$recipeTypes": [
+    "com.linkedin.voyager.dash.deco.relationships.MemberRelationshipV2ForInjection"
+   ],
+   "memberRelationshipData": null,
+   "$type": "com.linkedin.voyager.dash.relationships.MemberRelationship"
+  }
+ ]
+}

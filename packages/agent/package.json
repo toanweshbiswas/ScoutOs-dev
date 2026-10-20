@@ -1,0 +1,13 @@
+{
+  "name": "@mesh/agent",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": { ".": "./src/worker.ts" },
+  "scripts": {
+    "test": "node --test test/*.test.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": { "@mesh/core": "workspace:*" },
+  "devDependencies": { "@types/node": "^22", "typescript": "^5.9.0" }
+}

@@ -1,0 +1,11 @@
+{
+  "manifest_version": 3,
+  "name": "Mesh clone: LinkedIn sync",
+  "version": "0.1.0",
+  "description": "Refreshes your contacts' LinkedIn profiles inside your own browser session and sends the parsed profile to your Mesh clone.",
+  "permissions": ["cookies", "storage", "alarms"],
+  "host_permissions": ["https://www.linkedin.com/*"],
+  "background": { "service_worker": "background.js", "type": "module" },
+  "content_scripts": [{ "matches": [], "js": ["content.js"], "run_at": "document_start" }],
+  "action": { "default_popup": "popup.html", "default_title": "Mesh clone" }
+}

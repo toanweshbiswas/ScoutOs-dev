@@ -1,0 +1,74 @@
+{
+ "data": {
+  "*elements": [
+   "urn:li:fsd_connection:ACoAADemo0001",
+   "urn:li:fsd_connection:ACoAADemo0002",
+   "urn:li:fsd_connection:ACoAADemo0003"
+  ],
+  "paging": {
+   "start": 0,
+   "count": 40
+  }
+ },
+ "included": [
+  {
+   "$type": "com.linkedin.voyager.dash.relationships.Connection",
+   "entityUrn": "urn:li:fsd_connection:ACoAADemo0001",
+   "createdAt": 1760000000000,
+   "connectedMember": "urn:li:fsd_profile:ACoAADemo0001",
+   "*connectedMemberResolutionResult": "urn:li:fsd_profile:ACoAADemo0001"
+  },
+  {
+   "$type": "com.linkedin.voyager.dash.identity.profile.Profile",
+   "entityUrn": "urn:li:fsd_profile:ACoAADemo0001",
+   "firstName": "Asha",
+   "lastName": "Rao",
+   "headline": "Founder at Lumen",
+   "publicIdentifier": "asha-rao-demo",
+   "objectUrn": "urn:li:member:5550001",
+   "profilePicture": {
+    "displayImageReference": {
+     "vectorImage": {
+      "rootUrl": "https://media.licdn.com/dms/image/v2/c1/profile-displayphoto-shrink_",
+      "artifacts": [
+       {
+        "width": 100,
+        "fileIdentifyingUrlPathSegment": "100_100/0/c1.jpg"
+       }
+      ]
+     }
+    }
+   }
+  },
+  {
+   "$type": "com.linkedin.voyager.dash.relationships.Connection",
+   "entityUrn": "urn:li:fsd_connection:ACoAADemo0002",
+   "createdAt": 1759000000000,
+   "connectedMember": "urn:li:fsd_profile:ACoAADemo0002",
+   "*connectedMemberResolutionResult": "urn:li:fsd_profile:ACoAADemo0002"
+  },
+  {
+   "$type": "com.linkedin.voyager.dash.identity.profile.Profile",
+   "entityUrn": "urn:li:fsd_profile:ACoAADemo0002",
+   "firstName": "LinkedIn",
+   "lastName": "Member",
+   "headline": ""
+  },
+  {
+   "$type": "com.linkedin.voyager.dash.relationships.Connection",
+   "entityUrn": "urn:li:fsd_connection:ACoAADemo0003",
+   "createdAt": 1758000000000,
+   "connectedMember": "urn:li:fsd_profile:ACoAADemo0003",
+   "*connectedMemberResolutionResult": "urn:li:fsd_profile:ACoAADemo0003"
+  },
+  {
+   "$type": "com.linkedin.voyager.dash.identity.profile.Profile",
+   "entityUrn": "urn:li:fsd_profile:ACoAADemo0003",
+   "firstName": "Vikram",
+   "lastName": "S",
+   "headline": "Engineer at Orbit",
+   "publicIdentifier": "vikram-s-demo",
+   "objectUrn": "urn:li:member:5550003"
+  }
+ ]
+}

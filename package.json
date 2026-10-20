@@ -1,0 +1,10 @@
+{
+  "name": "mesh-clone",
+  "private": true,
+  "scripts": {
+    "dev": "pnpm --filter web dev",
+    "build:ext": "pnpm --filter extension build",
+    "test": "pnpm --filter @mesh/core test && pnpm --filter @mesh/agent test"
+  },
+  "packageManager": "pnpm@11.25.0"
+}

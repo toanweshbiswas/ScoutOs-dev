@@ -1,0 +1,7 @@
+{
+  "data": { "plainId": 48151623, "*miniProfile": "urn:li:fs_miniProfile:ACoAAJaneDemo", "premiumSubscriber": false },
+  "included": [
+    { "$type": "com.linkedin.voyager.identity.shared.MiniProfile", "entityUrn": "urn:li:fs_miniProfile:ACoAAJaneDemo",
+      "firstName": "Jane", "lastName": "Doe", "publicIdentifier": "jane-doe-demo", "occupation": "Partner at Example Ventures" }
+  ]
+}

@@ -1,0 +1,1064 @@
+{
+ "data": {
+  "data": {
+   "identityDashProfileComponentsBySectionType": {
+    "metadata": {
+     "headerStyledAsCard": false,
+     "primaryAction": null,
+     "showBackButton": false,
+     "secondaryAction": {
+      "padded": false,
+      "actionRecommendationTrackingId": null,
+      "actionTrackingMetadata": [],
+      "action": {
+       "connectAction": null,
+       "ignoreRecommendationRequestActionUrn": null,
+       "overflowAction": null,
+       "saveStateAction": null,
+       "navigationAction": {
+        "actionTargetV2": {
+         "prefetchableDetailScreen": null,
+         "deeplink": "https://example.invalid/x"
+        },
+        "buttonAppearance": {
+         "premiumStyle": false,
+         "size": "xxxxxx",
+         "icon": "xxxxxxxxxxxxxxxxxxx",
+         "iconAfterText": false,
+         "text": null,
+         "category": "xxxxxxxx",
+         "emphasize": false,
+         "$recipeTypes": [
+          "com.linkedin.18d7ca809b2a11848c99f7ab38fbfb51"
+         ],
+         "$type": "com.linkedin.voyager.dash.common.ux.button.ButtonAppearance"
+        },
+        "icon": {
+         "attributes": [
+          {
+           "scalingType": null,
+           "detailData": {
+            "profilePictureWithoutFrame": null,
+            "profilePictureWithRingStatus": null,
+            "companyLogo": null,
+            "icon": "xxxxxxxxxxxx",
+            "systemImage": null,
+            "nonEntityGroupLogo": null,
+            "vectorImage": null,
+            "nonEntityProfessionalEventLogo": null,
+            "profilePicture": null,
+            "imageUrl": null,
+            "professionalEventLogo": null,
+            "nonEntityCompanyLogo": null,
+            "nonEntitySchoolLogo": null,
+            "groupLogo": null,
+            "schoolLogo": null,
+            "ghostImage": null,
+            "nonEntityProfilePicture": null
+           },
+           "tintColor": null,
+           "$recipeTypes": [
+            "com.linkedin.067b5ffc9ef372abe3faf0a71e6a467a"
+           ],
+           "tapTargets": [],
+           "displayAspectRatio": null,
+           "$type": "com.linkedin.voyager.dash.common.image.ImageAttribute"
+          }
+         ],
+         "editableAccessibilityText": false,
+         "actionTarget": null,
+         "accessibilityTextAttributes": [],
+         "totalCount": null,
+         "accessibilityText": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+         "$recipeTypes": [
+          "com.linkedin.8686732594a71b42a0b8f60ab9d70605"
+         ],
+         "$type": "com.linkedin.voyager.dash.common.image.ImageViewModel"
+        },
+        "actionControlName": "xxxxxxxxxxxxxxxx",
+        "actionTarget": "https://example.invalid/x",
+        "accessibilityText": null,
+        "$recipeTypes": [
+         "com.linkedin.056c84a0cd3d752ccebb0e6b764e9d7d"
+        ],
+        "$type": "com.linkedin.voyager.dash.identity.profile.tetris.NavigationAction",
+        "buttonPlacement": "xxxx",
+        "dismissActionDelegateUrn": null,
+        "openExternally": false,
+        "text": null
+       },
+       "addRecommendationToProfileActionUrn": null,
+       "endorsedSkill": null,
+       "followingStateAction": null,
+       "openProfileGeneratedSuggestionsFlowAction": null,
+       "unfeatureActionV2": null,
+       "deleteSkill": null,
+       "deleteTreasuryAction": null,
+       "premiumUpsellModalAction": null,
+       "collapseExpandAction": null,
+       "followingState": null,
+       "unfeatureAction": null,
+       "featureOrUnfeatureAction": null,
+       "composeOptionAction": null,
+       "dismissAction": null,
+       "deleteTreasuryActionV2": null,
+       "featureOrUnfeatureActionV2": null,
+       "seeMoreOrLessAction": null,
+       "ignoreRecommendationRequestAction": null,
+       "addRecommendationToProfileAction": null,
+       "deleteSkillAction": null,
+       "statefulButtonAction": null,
+       "subscribeNewsletterAction": null,
+       "modalAction": null,
+       "endorsedSkillAction": null
+      },
+      "viewModelResponse": null,
+      "$recipeTypes": [
+       "com.linkedin.83e426f0ee1866ed1cdb0ad6a67b058d"
+      ],
+      "$type": "com.linkedin.voyager.dash.identity.profile.tetris.ActionComponent"
+     },
+     "title": "xxxxxxxxxx",
+     "$recipeTypes": [
+      "com.linkedin.3248f0b361c3e40c4e928d2f81b91433"
+     ],
+     "tertiaryAction": {
+      "actionRecommendationTrackingId": null,
+      "padded": false,
+      "actionTrackingMetadata": [],
+      "action": {
+       "connectAction": null,
+       "ignoreRecommendationRequestActionUrn": null,
+       "overflowAction": {
+        "icon": {
+         "attributes": [
+          {
+           "scalingType": null,
+           "detailData": {
+            "profilePictureWithoutFrame": null,
+            "profilePictureWithRingStatus": null,
+            "companyLogo": null,
+            "icon": "xxxxxxxxxxxx",
+            "systemImage": null,
+            "nonEntityGroupLogo": null,
+            "vectorImage": null,
+            "nonEntityProfessionalEventLogo": null,
+            "profilePicture": null,
+            "imageUrl": null,
+            "professionalEventLogo": null,
+            "nonEntityCompanyLogo": null,
+            "nonEntitySchoolLogo": null,
+            "groupLogo": null,
+            "schoolLogo": null,
+            "ghostImage": null,
+            "nonEntityProfilePicture": null
+           },
+           "tintColor": null,
+           "$recipeTypes": [
+            "com.linkedin.067b5ffc9ef372abe3faf0a71e6a467a"
+           ],
+           "tapTargets": [],
+           "displayAspectRatio": null,
+           "$type": "com.linkedin.voyager.dash.common.image.ImageAttribute"
+          }
+         ],
+         "editableAccessibilityText": false,
+         "actionTarget": null,
+         "accessibilityTextAttributes": [],
+         "totalCount": null,
+         "accessibilityText": "xxxxxxxxxxxxxxxxxx",
+         "$recipeTypes": [
+          "com.linkedin.8686732594a71b42a0b8f60ab9d70605"
+         ],
+         "$type": "com.linkedin.voyager.dash.common.image.ImageViewModel"
+        },
+        "actionControlName": null,
+        "items": [
+         {
+          "icon": {
+           "attributes": [
+            {
+             "scalingType": null,
+             "detailData": {
+              "profilePictureWithoutFrame": null,
+              "profilePictureWithRingStatus": null,
+              "companyLogo": null,
+              "icon": "xxxxxxxxxxxxxxxxxxxxxxxx",
+              "systemImage": null,
+              "nonEntityGroupLogo": null,
+              "vectorImage": null,
+              "nonEntityProfessionalEventLogo": null,
+              "profilePicture": null,
+              "imageUrl": null,
+              "professionalEventLogo": null,
+              "nonEntityCompanyLogo": null,
+              "nonEntitySchoolLogo": null,
+              "groupLogo": null,
+              "schoolLogo": null,
+              "ghostImage": null,
+              "nonEntityProfilePicture": null
+             },
+             "tintColor": null,
+             "$recipeTypes": [
+              "com.linkedin.067b5ffc9ef372abe3faf0a71e6a467a"
+             ],
+             "tapTargets": [],
+             "displayAspectRatio": null,
+             "$type": "com.linkedin.voyager.dash.common.image.ImageAttribute"
+            }
+           ],
+           "editableAccessibilityText": false,
+           "actionTarget": null,
+           "accessibilityTextAttributes": [],
+           "totalCount": null,
+           "accessibilityText": null,
+           "$recipeTypes": [
+            "com.linkedin.8686732594a71b42a0b8f60ab9d70605"
+           ],
+           "$type": "com.linkedin.voyager.dash.common.image.ImageViewModel"
+          },
+          "action": {
+           "actionTargetV2": {
+            "controlName": "xxxxxxxxxxxxxxxxxxxxxxx",
+            "$recipeTypes": [
+             "com.linkedin.220f309c361f7737e480f60f031e224f"
+            ],
+            "url": "https://example.invalid/x",
+            "$type": "com.linkedin.voyager.dash.identity.profile.tetris.ActionTarget"
+           },
+           "actionType": null,
+           "actionTypeV2": null,
+           "deleteRecommendationGivenAction": null,
+           "dismissRecommendationAction": null,
+           "actionTarget": null,
+           "deleteRecommendationGivenActionUrn": null,
+           "dismissRecommendationActionUrn": null
+          },
+          "text": {
+           "textDirection": "xxxxxxxxxxx",
+           "text": "xxxxxxxxxxxx",
+           "attributesV2": [],
+           "accessibilityTextAttributesV2": [],
+           "accessibilityText": "xxxxxxxxxxxx",
+           "$recipeTypes": [
+            "com.linkedin.f81528c3eb23923eb2f91b433fb02422"
+           ],
+           "$type": "com.linkedin.voyager.dash.common.text.TextViewModel"
+          },
+          "viewModelResponse": null,
+          "helperText": null,
+          "$recipeTypes": [
+           "com.linkedin.877711e2caa76a89b2368cc907b6370a"
+          ],
+          "$type": "com.linkedin.voyager.dash.identity.profile.tetris.OverflowMenuItem"
+         },
+         {
+          "icon": {
+           "attributes": [
+            {
+             "scalingType": null,
+             "detailData": {
+              "profilePictureWithoutFrame": null,
+              "profilePictureWithRingStatus": null,
+              "companyLogo": null,
+              "icon": "xxxxxxxxxxxxxxxx",
+              "systemImage": null,
+              "nonEntityGroupLogo": null,
+              "vectorImage": null,
+              "nonEntityProfessionalEventLogo": null,
+              "profilePicture": null,
+              "imageUrl": null,
+              "professionalEventLogo": null,
+              "nonEntityCompanyLogo": null,
+              "nonEntitySchoolLogo": null,
+              "groupLogo": null,
+              "schoolLogo": null,
+              "ghostImage": null,
+              "nonEntityProfilePicture": null
+             },
+             "tintColor": null,
+             "$recipeTypes": [
+              "com.linkedin.067b5ffc9ef372abe3faf0a71e6a467a"
+             ],
+             "tapTargets": [],
+             "displayAspectRatio": null,
+             "$type": "com.linkedin.voyager.dash.common.image.ImageAttribute"
+            }
+           ],
+           "editableAccessibilityText": false,
+           "actionTarget": null,
+           "accessibilityTextAttributes": [],
+           "totalCount": null,
+           "accessibilityText": null,
+           "$recipeTypes": [
+            "com.linkedin.8686732594a71b42a0b8f60ab9d70605"
+           ],
+           "$type": "com.linkedin.voyager.dash.common.image.ImageViewModel"
+          },
+          "action": {
+           "actionTargetV2": {
+            "controlName": "xxxxxxxxxxxxxxxxxxxxxxxxxxx",
+            "$recipeTypes": [
+             "com.linkedin.220f309c361f7737e480f60f031e224f"
+            ],
+            "url": "https://example.invalid/x",
+            "$type": "com.linkedin.voyager.dash.identity.profile.tetris.ActionTarget"
+           },
+           "actionType": null,
+           "actionTypeV2": null,
+           "deleteRecommendationGivenAction": null,
+           "dismissRecommendationAction": null,
+           "actionTarget": null,
+           "deleteRecommendationGivenActionUrn": null,
+           "dismissRecommendationActionUrn": null
+          },
+          "text": {
+           "textDirection": "xxxxxxxxxxx",
+           "text": "xxxxxxxxxxxxxxxx",
+           "attributesV2": [],
+           "accessibilityTextAttributesV2": [],
+           "accessibilityText": "xxxxxxxxxxxxxxxx",
+           "$recipeTypes": [
+            "com.linkedin.f81528c3eb23923eb2f91b433fb02422"
+           ],
+           "$type": "com.linkedin.voyager.dash.common.text.TextViewModel"
+          },
+          "viewModelResponse": null,
+          "helperText": null,
+          "$recipeTypes": [
+           "com.linkedin.877711e2caa76a89b2368cc907b6370a"
+          ],
+          "$type": "com.linkedin.voyager.dash.identity.profile.tetris.OverflowMenuItem"
+         }
+        ],
+        "$recipeTypes": [
+         "com.linkedin.1f704076544c658052754b7e3e3fa752"
+        ],
+        "$type": "com.linkedin.voyager.dash.identity.profile.tetris.OverflowAction"
+       },
+       "saveStateAction": null,
+       "addRecommendationToProfileActionUrn": null,
+       "navigationAction": null,
+       "endorsedSkill": null,
+       "followingStateAction": null,
+       "openProfileGeneratedSuggestionsFlowAction": null,
+       "unfeatureActionV2": null,
+       "deleteSkill": null,
+       "deleteTreasuryAction": null,
+       "premiumUpsellModalAction": null,
+       "collapseExpandAction": null,
+       "followingState": null,
+       "unfeatureAction": null,
+       "featureOrUnfeatureAction": null,
+       "composeOptionAction": null,
+       "dismissAction": null,
+       "deleteTreasuryActionV2": null,
+       "featureOrUnfeatureActionV2": null,
+       "seeMoreOrLessAction": null,
+       "ignoreRecommendationRequestAction": null,
+       "addRecommendationToProfileAction": null,
+       "deleteSkillAction": null,
+       "statefulButtonAction": null,
+       "subscribeNewsletterAction": null,
+       "modalAction": null,
+       "endorsedSkillAction": null
+      },
+      "viewModelResponse": null,
+      "$recipeTypes": [
+       "com.linkedin.83e426f0ee1866ed1cdb0ad6a67b058d"
+      ],
+      "$type": "com.linkedin.voyager.dash.identity.profile.tetris.ActionComponent"
+     },
+     "$type": "com.linkedin.voyager.dash.identity.profile.tetris.ComponentsCollectionMetadata"
+    },
+    "$recipeTypes": [
+     "com.linkedin.e7148b7754a01d18983d4c142d4d2d31"
+    ],
+    "elements": [
+     {
+      "components": {
+       "insightComponent": null,
+       "carouselComponent": null,
+       "textComponent": null,
+       "profileContentCollectionsComponent": null,
+       "entityComponent": null,
+       "completionMeterComponent": null,
+       "wwuAdsComponent": null,
+       "fixedListComponent": null,
+       "headerComponent": null,
+       "nullStateComponent": null,
+       "tabComponent": null,
+       "entityPileComponent": null,
+       "formElement": null,
+       "promptComponent": null,
+       "actionComponent": null,
+       "*pagedListComponent": "urn:li:fsd_profilePagedListComponent:(FAKE0001,EXPERIENCE_VIEW_DETAILS,urn:li:fsd_profile:FAKE0001,NONE,en_US)",
+       "emptyStateComponent": null,
+       "mediaComponent": null,
+       "contentComponent": null,
+       "miniUpdateUrn": null,
+       "visibilitySettingButton": null
+      },
+      "$recipeTypes": [
+       "com.linkedin.83a3215b359dd9ba6acb0d4736bd3e70"
+      ],
+      "useCardStyling": false,
+      "$type": "com.linkedin.voyager.dash.identity.profile.tetris.Component"
+     }
+    ],
+    "$type": "com.linkedin.restli.common.CollectionResponse"
+   },
+   "$recipeTypes": [
+    "com.linkedin.e8ca8eb13a02ec774b06c2de98a8612c"
+   ],
+   "$type": "com.linkedin.e8ca8eb13a02ec774b06c2de98a8612c"
+  },
+  "extensions": {
+   "webMetadata": {}
+  }
+ },
+ "included": [
+  {
+   "components": {
+    "metadata": {
+     "paginationToken": null,
+     "$recipeTypes": [
+      "com.linkedin.dc1e04652272bb9034e988cb55abf5cf"
+     ],
+     "$type": "com.linkedin.voyager.dash.identity.profile.tetris.PagedComponentsCollectionMetadata"
+    },
+    "paging": {
+     "count": 20,
+     "start": 0,
+     "total": 2,
+     "$recipeTypes": [
+      "com.linkedin.3e22bba6a6a41f7798143c68200ebff2"
+     ],
+     "$type": "com.linkedin.restli.common.CollectionMetadata"
+    },
+    "$recipeTypes": [
+     "com.linkedin.95737f453f7f7f850cc15eba0ec019d5"
+    ],
+    "elements": [
+     {
+      "components": {
+       "insightComponent": null,
+       "carouselComponent": null,
+       "textComponent": null,
+       "entityComponent": {
+        "titleV2": {
+         "padded": false,
+         "expandable": true,
+         "numInitialLinesToShow": null,
+         "actionTrackingMetadata": [],
+         "text": {
+          "textDirection": "xxxxxxxxxxx",
+          "text": "xxxxx",
+          "attributesV2": [],
+          "accessibilityTextAttributesV2": [],
+          "accessibilityText": "xxxxx",
+          "$recipeTypes": [
+           "com.linkedin.f81528c3eb23923eb2f91b433fb02422"
+          ],
+          "$type": "com.linkedin.voyager.dash.common.text.TextViewModel"
+         },
+         "actionTarget": null,
+         "seeMoreControlName": null,
+         "$recipeTypes": [
+          "com.linkedin.e21066737a1e0a52a38f658e3be02759"
+         ],
+         "$type": "com.linkedin.voyager.dash.identity.profile.tetris.TextComponent"
+        },
+        "image": {
+         "attributes": [
+          {
+           "scalingType": null,
+           "detailData": {
+            "profilePictureWithoutFrame": null,
+            "profilePictureWithRingStatus": null,
+            "icon": null,
+            "systemImage": null,
+            "*companyLogo": "urn:li:fsd_company:900016",
+            "nonEntityGroupLogo": null,
+            "vectorImage": null,
+            "nonEntityProfessionalEventLogo": null,
+            "profilePicture": null,
+            "imageUrl": null,
+            "professionalEventLogo": null,
+            "nonEntityCompanyLogo": null,
+            "nonEntitySchoolLogo": null,
+            "groupLogo": null,
+            "schoolLogo": null,
+            "ghostImage": null,
+            "nonEntityProfilePicture": null
+           },
+           "tintColor": null,
+           "$recipeTypes": [
+            "com.linkedin.067b5ffc9ef372abe3faf0a71e6a467a"
+           ],
+           "tapTargets": [],
+           "displayAspectRatio": null,
+           "$type": "com.linkedin.voyager.dash.common.image.ImageAttribute"
+          }
+         ],
+         "editableAccessibilityText": false,
+         "actionTarget": "https://example.invalid/x",
+         "accessibilityTextAttributes": [],
+         "totalCount": null,
+         "accessibilityText": "xxxxxxxxxxxxxxxxx",
+         "$recipeTypes": [
+          "com.linkedin.8686732594a71b42a0b8f60ab9d70605"
+         ],
+         "$type": "com.linkedin.voyager.dash.common.image.ImageViewModel"
+        },
+        "metadata": null,
+        "textActionTarget": "https://example.invalid/x",
+        "actionTrackingMetadata": [],
+        "caption": {
+         "textDirection": "xxxxxxxxxxx",
+         "text": "Jan 2024 - Present \u00b7 2 yrs 10 mos",
+         "attributesV2": [],
+         "accessibilityTextAttributesV2": [],
+         "accessibilityText": "Jan 2024 xx Present \u00b7 2 yrs 10 mos",
+         "$recipeTypes": [
+          "com.linkedin.f81528c3eb23923eb2f91b433fb02422"
+         ],
+         "$type": "com.linkedin.voyager.dash.common.text.TextViewModel"
+        },
+        "subComponents": null,
+        "supplementaryInfo": null,
+        "labelV2": null,
+        "iconEntityType": false,
+        "$recipeTypes": [
+         "com.linkedin.7b26226ae91a287a666f65b8c247aa80"
+        ],
+        "tertiaryAction": {
+         "padded": false,
+         "actionRecommendationTrackingId": null,
+         "actionTrackingMetadata": [],
+         "action": {
+          "connectAction": null,
+          "ignoreRecommendationRequestActionUrn": null,
+          "overflowAction": null,
+          "saveStateAction": null,
+          "navigationAction": {
+           "actionTargetV2": {
+            "prefetchableDetailScreen": null,
+            "deeplink": "https://example.invalid/x"
+           },
+           "buttonAppearance": {
+            "premiumStyle": false,
+            "size": "xxxxxx",
+            "icon": "xxxxxxxxxxxxxxxxxxx",
+            "iconAfterText": false,
+            "text": null,
+            "category": "xxxxxxxx",
+            "emphasize": false,
+            "$recipeTypes": [
+             "com.linkedin.18d7ca809b2a11848c99f7ab38fbfb51"
+            ],
+            "$type": "com.linkedin.voyager.dash.common.ux.button.ButtonAppearance"
+           },
+           "icon": {
+            "attributes": [
+             {
+              "scalingType": null,
+              "detailData": {
+               "profilePictureWithoutFrame": null,
+               "profilePictureWithRingStatus": null,
+               "companyLogo": null,
+               "icon": "xxxxxxxxxxxxxx",
+               "systemImage": null,
+               "nonEntityGroupLogo": null,
+               "vectorImage": null,
+               "nonEntityProfessionalEventLogo": null,
+               "profilePicture": null,
+               "imageUrl": null,
+               "professionalEventLogo": null,
+               "nonEntityCompanyLogo": null,
+               "nonEntitySchoolLogo": null,
+               "groupLogo": null,
+               "schoolLogo": null,
+               "ghostImage": null,
+               "nonEntityProfilePicture": null
+              },
+              "tintColor": null,
+              "$recipeTypes": [
+               "com.linkedin.067b5ffc9ef372abe3faf0a71e6a467a"
+              ],
+              "tapTargets": [],
+              "displayAspectRatio": null,
+              "$type": "com.linkedin.voyager.dash.common.image.ImageAttribute"
+             }
+            ],
+            "editableAccessibilityText": false,
+            "actionTarget": null,
+            "accessibilityTextAttributes": [],
+            "totalCount": null,
+            "accessibilityText": "xxxxxxxxxxxxxxxxxxx",
+            "$recipeTypes": [
+             "com.linkedin.8686732594a71b42a0b8f60ab9d70605"
+            ],
+            "$type": "com.linkedin.voyager.dash.common.image.ImageViewModel"
+           },
+           "actionControlName": "xxxxxxxxxxxxx",
+           "actionTarget": "https://example.invalid/x",
+           "accessibilityText": null,
+           "$recipeTypes": [
+            "com.linkedin.056c84a0cd3d752ccebb0e6b764e9d7d"
+           ],
+           "$type": "com.linkedin.voyager.dash.identity.profile.tetris.NavigationAction",
+           "buttonPlacement": "xxxx",
+           "dismissActionDelegateUrn": null,
+           "openExternally": false,
+           "text": null
+          },
+          "addRecommendationToProfileActionUrn": null,
+          "endorsedSkill": null,
+          "followingStateAction": null,
+          "unfeatureActionV2": null,
+          "deleteSkill": null,
+          "deleteTreasuryAction": null,
+          "premiumUpsellModalAction": null,
+          "collapseExpandAction": null,
+          "followingState": null,
+          "unfeatureAction": null,
+          "featureOrUnfeatureAction": null,
+          "composeOptionAction": null,
+          "dismissAction": null,
+          "deleteTreasuryActionV2": null,
+          "featureOrUnfeatureActionV2": null,
+          "seeMoreOrLessAction": null,
+          "groupMembershipAction": null,
+          "ignoreRecommendationRequestAction": null,
+          "addRecommendationToProfileAction": null,
+          "deleteSkillAction": null,
+          "statefulButtonAction": null,
+          "subscribeNewsletterAction": null,
+          "groupMembership": null,
+          "endorsedSkillAction": null
+         },
+         "viewModelResponse": null,
+         "$recipeTypes": [
+          "com.linkedin.83e426f0ee1866ed1cdb0ad6a67b058d"
+         ],
+         "$type": "com.linkedin.voyager.dash.identity.profile.tetris.ActionComponent"
+        },
+        "$type": "com.linkedin.voyager.dash.identity.profile.tetris.EntityComponent",
+        "badge": null,
+        "padded": true,
+        "size": "xxxxx",
+        "reorderableItem": null,
+        "subtitle": {
+         "textDirection": "xxxxxxxxxxx",
+         "text": "x xxxxxxxxxx \u00b7 xxxxxxxxx",
+         "attributesV2": [],
+         "accessibilityTextAttributesV2": [],
+         "accessibilityText": "x xxxxxxxxxx \u00b7 xxxxxxxxx",
+         "$recipeTypes": [
+          "com.linkedin.f81528c3eb23923eb2f91b433fb02422"
+         ],
+         "$type": "com.linkedin.voyager.dash.common.text.TextViewModel"
+        },
+        "impressionTrackingMetadata": [],
+        "secondaryAction": null,
+        "subtitleV2": null
+       },
+       "completionMeterComponent": null,
+       "wwuAdsComponent": null,
+       "fixedListComponent": null,
+       "headerComponent": null,
+       "nullStateComponent": null,
+       "tabComponent": null,
+       "entityPileComponent": null,
+       "pagedListComponent": null,
+       "formElement": null,
+       "promptComponent": null,
+       "actionComponent": null,
+       "emptyStateComponent": null,
+       "mediaComponent": null,
+       "contentComponent": null,
+       "miniUpdateUrn": null,
+       "visibilitySettingButton": null
+      },
+      "$recipeTypes": [
+       "com.linkedin.83a3215b359dd9ba6acb0d4736bd3e70"
+      ],
+      "useCardStyling": false,
+      "$type": "com.linkedin.voyager.dash.identity.profile.tetris.Component"
+     },
+     {
+      "components": {
+       "insightComponent": null,
+       "carouselComponent": null,
+       "textComponent": null,
+       "entityComponent": {
+        "titleV2": {
+         "padded": false,
+         "expandable": true,
+         "numInitialLinesToShow": null,
+         "actionTrackingMetadata": [],
+         "text": {
+          "textDirection": "xxxxxxxxxxx",
+          "text": "xxxxx",
+          "attributesV2": [],
+          "accessibilityTextAttributesV2": [],
+          "accessibilityText": "xxxxx",
+          "$recipeTypes": [
+           "com.linkedin.f81528c3eb23923eb2f91b433fb02422"
+          ],
+          "$type": "com.linkedin.voyager.dash.common.text.TextViewModel"
+         },
+         "actionTarget": null,
+         "seeMoreControlName": null,
+         "$recipeTypes": [
+          "com.linkedin.e21066737a1e0a52a38f658e3be02759"
+         ],
+         "$type": "com.linkedin.voyager.dash.identity.profile.tetris.TextComponent"
+        },
+        "image": {
+         "attributes": [
+          {
+           "scalingType": null,
+           "detailData": {
+            "profilePictureWithoutFrame": null,
+            "profilePictureWithRingStatus": null,
+            "icon": null,
+            "systemImage": null,
+            "*companyLogo": "urn:li:fsd_company:900017",
+            "nonEntityGroupLogo": null,
+            "vectorImage": null,
+            "nonEntityProfessionalEventLogo": null,
+            "profilePicture": null,
+            "imageUrl": null,
+            "professionalEventLogo": null,
+            "nonEntityCompanyLogo": null,
+            "nonEntitySchoolLogo": null,
+            "groupLogo": null,
+            "schoolLogo": null,
+            "ghostImage": null,
+            "nonEntityProfilePicture": null
+           },
+           "tintColor": null,
+           "$recipeTypes": [
+            "com.linkedin.067b5ffc9ef372abe3faf0a71e6a467a"
+           ],
+           "tapTargets": [],
+           "displayAspectRatio": null,
+           "$type": "com.linkedin.voyager.dash.common.image.ImageAttribute"
+          }
+         ],
+         "editableAccessibilityText": false,
+         "actionTarget": "https://example.invalid/x",
+         "accessibilityTextAttributes": [],
+         "totalCount": null,
+         "accessibilityText": "xxxxxxxxxxxxxxxxxxxx",
+         "$recipeTypes": [
+          "com.linkedin.8686732594a71b42a0b8f60ab9d70605"
+         ],
+         "$type": "com.linkedin.voyager.dash.common.image.ImageViewModel"
+        },
+        "metadata": {
+         "textDirection": "xxxxxxxxxxx",
+         "text": "xxxxxxxxxx xxxxxxxxxx xxxxx \u00b7 xxxxxx",
+         "attributesV2": [],
+         "accessibilityTextAttributesV2": [],
+         "accessibilityText": "xxxxxxxxxx xxxxxxxxxx xxxxx \u00b7 xxxxxx",
+         "$recipeTypes": [
+          "com.linkedin.f81528c3eb23923eb2f91b433fb02422"
+         ],
+         "$type": "com.linkedin.voyager.dash.common.text.TextViewModel"
+        },
+        "textActionTarget": "https://example.invalid/x",
+        "actionTrackingMetadata": [],
+        "caption": {
+         "textDirection": "xxxxxxxxxxx",
+         "text": "Jan 2020 - Present \u00b7 6 yrs 10 mos",
+         "attributesV2": [],
+         "accessibilityTextAttributesV2": [],
+         "accessibilityText": "Jan 2020 xx Present \u00b7 6 yrs 10 mos",
+         "$recipeTypes": [
+          "com.linkedin.f81528c3eb23923eb2f91b433fb02422"
+         ],
+         "$type": "com.linkedin.voyager.dash.common.text.TextViewModel"
+        },
+        "subComponents": null,
+        "supplementaryInfo": null,
+        "labelV2": null,
+        "iconEntityType": false,
+        "$recipeTypes": [
+         "com.linkedin.7b26226ae91a287a666f65b8c247aa80"
+        ],
+        "tertiaryAction": {
+         "padded": false,
+         "actionRecommendationTrackingId": null,
+         "actionTrackingMetadata": [],
+         "action": {
+          "connectAction": null,
+          "ignoreRecommendationRequestActionUrn": null,
+          "overflowAction": null,
+          "saveStateAction": null,
+          "navigationAction": {
+           "actionTargetV2": {
+            "prefetchableDetailScreen": null,
+            "deeplink": "https://example.invalid/x"
+           },
+           "buttonAppearance": {
+            "premiumStyle": false,
+            "size": "xxxxxx",
+            "icon": "xxxxxxxxxxxxxxxxxxx",
+            "iconAfterText": false,
+            "text": null,
+            "category": "xxxxxxxx",
+            "emphasize": false,
+            "$recipeTypes": [
+             "com.linkedin.18d7ca809b2a11848c99f7ab38fbfb51"
+            ],
+            "$type": "com.linkedin.voyager.dash.common.ux.button.ButtonAppearance"
+           },
+           "icon": {
+            "attributes": [
+             {
+              "scalingType": null,
+              "detailData": {
+               "profilePictureWithoutFrame": null,
+               "profilePictureWithRingStatus": null,
+               "companyLogo": null,
+               "icon": "xxxxxxxxxxxxxx",
+               "systemImage": null,
+               "nonEntityGroupLogo": null,
+               "vectorImage": null,
+               "nonEntityProfessionalEventLogo": null,
+               "profilePicture": null,
+               "imageUrl": null,
+               "professionalEventLogo": null,
+               "nonEntityCompanyLogo": null,
+               "nonEntitySchoolLogo": null,
+               "groupLogo": null,
+               "schoolLogo": null,
+               "ghostImage": null,
+               "nonEntityProfilePicture": null
+              },
+              "tintColor": null,
+              "$recipeTypes": [
+               "com.linkedin.067b5ffc9ef372abe3faf0a71e6a467a"
+              ],
+              "tapTargets": [],
+              "displayAspectRatio": null,
+              "$type": "com.linkedin.voyager.dash.common.image.ImageAttribute"
+             }
+            ],
+            "editableAccessibilityText": false,
+            "actionTarget": null,
+            "accessibilityTextAttributes": [],
+            "totalCount": null,
+            "accessibilityText": "xxxxxxxxxxxxxxxxxxx",
+            "$recipeTypes": [
+             "com.linkedin.8686732594a71b42a0b8f60ab9d70605"
+            ],
+            "$type": "com.linkedin.voyager.dash.common.image.ImageViewModel"
+           },
+           "actionControlName": "xxxxxxxxxxxxx",
+           "actionTarget": "https://example.invalid/x",
+           "accessibilityText": null,
+           "$recipeTypes": [
+            "com.linkedin.056c84a0cd3d752ccebb0e6b764e9d7d"
+           ],
+           "$type": "com.linkedin.voyager.dash.identity.profile.tetris.NavigationAction",
+           "buttonPlacement": "xxxx",
+           "dismissActionDelegateUrn": null,
+           "openExternally": false,
+           "text": null
+          },
+          "addRecommendationToProfileActionUrn": null,
+          "endorsedSkill": null,
+          "followingStateAction": null,
+          "unfeatureActionV2": null,
+          "deleteSkill": null,
+          "deleteTreasuryAction": null,
+          "premiumUpsellModalAction": null,
+          "collapseExpandAction": null,
+          "followingState": null,
+          "unfeatureAction": null,
+          "featureOrUnfeatureAction": null,
+          "composeOptionAction": null,
+          "dismissAction": null,
+          "deleteTreasuryActionV2": null,
+          "featureOrUnfeatureActionV2": null,
+          "seeMoreOrLessAction": null,
+          "groupMembershipAction": null,
+          "ignoreRecommendationRequestAction": null,
+          "addRecommendationToProfileAction": null,
+          "deleteSkillAction": null,
+          "statefulButtonAction": null,
+          "subscribeNewsletterAction": null,
+          "groupMembership": null,
+          "endorsedSkillAction": null
+         },
+         "viewModelResponse": null,
+         "$recipeTypes": [
+          "com.linkedin.83e426f0ee1866ed1cdb0ad6a67b058d"
+         ],
+         "$type": "com.linkedin.voyager.dash.identity.profile.tetris.ActionComponent"
+        },
+        "$type": "com.linkedin.voyager.dash.identity.profile.tetris.EntityComponent",
+        "badge": null,
+        "padded": true,
+        "size": "xxxxx",
+        "reorderableItem": null,
+        "subtitle": {
+         "textDirection": "xxxxxxxxxxx",
+         "text": "xxxxxxx xxxxxxx \u00b7 xxxxxxxxx",
+         "attributesV2": [],
+         "accessibilityTextAttributesV2": [],
+         "accessibilityText": "xxxxxxx xxxxxxx \u00b7 xxxxxxxxx",
+         "$recipeTypes": [
+          "com.linkedin.f81528c3eb23923eb2f91b433fb02422"
+         ],
+         "$type": "com.linkedin.voyager.dash.common.text.TextViewModel"
+        },
+        "impressionTrackingMetadata": [],
+        "secondaryAction": null,
+        "subtitleV2": null
+       },
+       "completionMeterComponent": null,
+       "wwuAdsComponent": null,
+       "fixedListComponent": null,
+       "headerComponent": null,
+       "nullStateComponent": null,
+       "tabComponent": null,
+       "entityPileComponent": null,
+       "pagedListComponent": null,
+       "formElement": null,
+       "promptComponent": null,
+       "actionComponent": null,
+       "emptyStateComponent": null,
+       "mediaComponent": null,
+       "contentComponent": null,
+       "miniUpdateUrn": null,
+       "visibilitySettingButton": null
+      },
+      "$recipeTypes": [
+       "com.linkedin.83a3215b359dd9ba6acb0d4736bd3e70"
+      ],
+      "useCardStyling": false,
+      "$type": "com.linkedin.voyager.dash.identity.profile.tetris.Component"
+     }
+    ],
+    "$type": "com.linkedin.restli.common.CollectionResponse"
+   },
+   "decorationType": "xxxxxxxxxxxxxx",
+   "padded": false,
+   "entityUrn": "urn:li:fsd_profilePagedListComponent:(FAKE0001,EXPERIENCE_VIEW_DETAILS,urn:li:fsd_profile:FAKE0001,NONE,en_US)",
+   "reorderable": false,
+   "pageSize": 20,
+   "footerAction": null,
+   "$recipeTypes": [
+    "com.linkedin.554d4486b73c917f7a2a90ea46a08898"
+   ],
+   "$type": "com.linkedin.voyager.dash.identity.profile.tetris.PagedListComponent"
+  },
+  {
+   "entityUrn": "urn:li:fsd_company:900016",
+   "logoResolutionResult": {
+    "url": null,
+    "vectorImage": {
+     "digitalmediaAsset": "urn:li:digitalmediaAsset:FAKE0030",
+     "attribution": null,
+     "$recipeTypes": [
+      "com.linkedin.2de4b5abde13065217c519a7b2b07d9d"
+     ],
+     "artifacts": [
+      {
+       "width": 200,
+       "$recipeTypes": [
+        "com.linkedin.39256c69f250871e18a7142b6bfcf308"
+       ],
+       "fileIdentifyingUrlPathSegment": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+       "expiresAt": 1793836800000,
+       "height": 200,
+       "$type": "com.linkedin.common.VectorArtifact"
+      },
+      {
+       "width": 100,
+       "$recipeTypes": [
+        "com.linkedin.39256c69f250871e18a7142b6bfcf308"
+       ],
+       "fileIdentifyingUrlPathSegment": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+       "expiresAt": 1793836800000,
+       "height": 100,
+       "$type": "com.linkedin.common.VectorArtifact"
+      },
+      {
+       "width": 400,
+       "$recipeTypes": [
+        "com.linkedin.39256c69f250871e18a7142b6bfcf308"
+       ],
+       "fileIdentifyingUrlPathSegment": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+       "expiresAt": 1793836800000,
+       "height": 400,
+       "$type": "com.linkedin.common.VectorArtifact"
+      }
+     ],
+     "rootUrl": "https://example.invalid/x",
+     "$type": "com.linkedin.common.VectorImage"
+    }
+   },
+   "$recipeTypes": [
+    "com.linkedin.1525ab830ec9eb80e2da694032b18734"
+   ],
+   "$type": "com.linkedin.voyager.dash.organization.Company"
+  },
+  {
+   "entityUrn": "urn:li:fsd_company:900017",
+   "logoResolutionResult": {
+    "url": null,
+    "vectorImage": {
+     "digitalmediaAsset": "urn:li:digitalmediaAsset:FAKE0031",
+     "attribution": null,
+     "$recipeTypes": [
+      "com.linkedin.2de4b5abde13065217c519a7b2b07d9d"
+     ],
+     "artifacts": [
+      {
+       "width": 200,
+       "$recipeTypes": [
+        "com.linkedin.39256c69f250871e18a7142b6bfcf308"
+       ],
+       "fileIdentifyingUrlPathSegment": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+       "expiresAt": 1793836800000,
+       "height": 200,
+       "$type": "com.linkedin.common.VectorArtifact"
+      },
+      {
+       "width": 100,
+       "$recipeTypes": [
+        "com.linkedin.39256c69f250871e18a7142b6bfcf308"
+       ],
+       "fileIdentifyingUrlPathSegment": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+       "expiresAt": 1793836800000,
+       "height": 100,
+       "$type": "com.linkedin.common.VectorArtifact"
+      },
+      {
+       "width": 400,
+       "$recipeTypes": [
+        "com.linkedin.39256c69f250871e18a7142b6bfcf308"
+       ],
+       "fileIdentifyingUrlPathSegment": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+       "expiresAt": 1793836800000,
+       "height": 400,
+       "$type": "com.linkedin.common.VectorArtifact"
+      }
+     ],
+     "rootUrl": "https://example.invalid/x",
+     "$type": "com.linkedin.common.VectorImage"
+    }
+   },
+   "$recipeTypes": [
+    "com.linkedin.1525ab830ec9eb80e2da694032b18734"
+   ],
+   "$type": "com.linkedin.voyager.dash.organization.Company"
+  }
+ ]
+}

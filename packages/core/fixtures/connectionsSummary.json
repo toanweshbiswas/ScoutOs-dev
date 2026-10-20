@@ -1,0 +1,7 @@
+{
+ "data": {
+  "numConnections": 3,
+  "$type": "com.linkedin.voyager.relationships.shared.connection.ConnectionsSummary"
+ },
+ "included": []
+}

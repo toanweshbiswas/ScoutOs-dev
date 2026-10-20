@@ -1,0 +1,16 @@
+node_modules
+.next
+.pglite
+.avatars
+.env.local
+apps/extension/dist
+*.tsbuildinfo
+.captures
+.pglite-*
+.next-*
+apps/extension/dist-*
+apps/desktop/dist
+apps/desktop/release
+.avatars-*
+.claude/
+.DS_Store

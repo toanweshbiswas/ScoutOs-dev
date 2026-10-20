@@ -1,0 +1,46 @@
+{
+  "name": "desktop",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Mesh clone for Mac: the web app in a window plus the LinkedIn sync agent",
+  "main": "dist/main.js",
+  "scripts": {
+    "build": "node build.mjs",
+    "start": "node build.mjs && electron .",
+    "typecheck": "tsc --noEmit",
+    "dist": "node build.mjs && electron-builder --mac --dir"
+  },
+  "devDependencies": {
+    "@types/node": "^22",
+    "electron": "^39.2.0",
+    "esbuild": "^0.25.0",
+    "typescript": "^5.9.0",
+    "@mesh/agent": "workspace:*",
+    "@mesh/core": "workspace:*",
+    "electron-builder": "^26.0.12"
+  },
+  "dependencies": {},
+  "build": {
+    "appId": "dev.meshclone.mac",
+    "productName": "Mesh clone",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "dist/**",
+      "assets/**",
+      "package.json"
+    ],
+    "mac": {
+      "category": "public.app-category.productivity",
+      "target": [
+        "dir"
+      ],
+      "identity": null,
+      "hardenedRuntime": false
+    },
+    "extraMetadata": {
+      "main": "dist/main.js"
+    }
+  }
+}

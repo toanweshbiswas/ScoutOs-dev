@@ -1,0 +1,53 @@
+import { z } from "zod";
+
+const schema = z.object({
+  NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
+  APP_BASE_URL: z.string().url().default("http://localhost:3200"),
+
+  // Database: unset = embedded PGlite in .pglite/ (local dev only).
+  DATABASE_URL: z.string().optional(),
+  PGLITE_DIR: z.string().default(".pglite"),
+
+  // Session tokens. Local: HS256 secret + dev login. Production: Supabase JWKS.
+  AUTH_JWT_SECRET: z.string().min(32).optional(),
+  SUPABASE_JWKS_URL: z.string().url().optional(),
+  SUPABASE_JWT_ISSUER: z.string().optional(),
+  DEV_AUTH: z.enum(["0", "1"]).default("0"),
+  // 1 = a single-user install on this computer: a production build that still uses the embedded database
+  // and email-only dev sign-in. Refused unless APP_BASE_URL is localhost, so it can never face the internet.
+  LOCAL_MODE: z.enum(["0", "1"]).default("0"),
+
+  // 1 = point the extension at /api/dev/voyager fixtures instead of linkedin.com. Ignored in production.
+  MOCK_VOYAGER: z.enum(["0", "1"]).default("0"),
+  AVATAR_DIR: z.string().default(".avatars"),
+  // Lifetime of extension tokens; the extension renews inside the last 7 days. Lower it to test renewal.
+  EXTENSION_TOKEN_TTL_DAYS: z.coerce.number().int().min(1).max(365).default(30),
+  // 1 = the extension uploads raw LinkedIn responses to .captures/ for parser work. Ignored in production.
+  CAPTURE_VOYAGER: z.enum(["0", "1"]).default("0"),
+
+  // Optional: answers on the Ask page with Claude instead of keyword matching. The question and a short
+  // summary of the best-matching contacts (name, headline, roles, skills, location) are sent to Anthropic.
+  ANTHROPIC_API_KEY: z.string().optional(),
+  ASK_MODEL: z.string().default("claude-sonnet-5-5"),
+});
+
+export type Env = z.infer<typeof schema>;
+
+let cached: Env | undefined;
+export function env(): Env {
+  if (!cached) {
+    const e = schema.parse(process.env);
+    if (e.LOCAL_MODE === "1" && !["localhost", "127.0.0.1", "[::1]"].includes(new URL(e.APP_BASE_URL).hostname)) {
+      throw new Error("LOCAL_MODE=1 is only allowed when APP_BASE_URL is localhost");
+    }
+    cached = e;
+  }
+  return cached;
+}
+
+export const isProd = () => env().NODE_ENV === "production";
+export const mockVoyager = () => !isProd() && env().MOCK_VOYAGER === "1";
+export const captureVoyager = () => !isProd() && env().CAPTURE_VOYAGER === "1";
+export const localMode = () => env().LOCAL_MODE === "1";
+// Dev sign-in: development, or a localhost-only local install.
+export const devAuth = () => (!isProd() || localMode()) && env().DEV_AUTH === "1";

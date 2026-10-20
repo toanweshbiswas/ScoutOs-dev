@@ -1,0 +1,19 @@
+{
+  "data": { "data": { "identityDashProfileComponentsBySectionType": { "*elements": ["urn:li:fsd_profileComponents:EDUCATION"] } } },
+  "included": [
+    {
+      "$type": "com.linkedin.voyager.dash.identity.profile.tetris.ProfileComponents",
+      "entityUrn": "urn:li:fsd_profileComponents:EDUCATION",
+      "components": { "pagedListComponent": { "*components": ["urn:li:fsd_profileComponent:edu1"] } }
+    },
+    {
+      "$type": "com.linkedin.voyager.dash.identity.profile.tetris.Component",
+      "entityUrn": "urn:li:fsd_profileComponent:edu1",
+      "components": { "entityComponent": {
+        "titleV2": { "text": { "text": "Indian Institute of Technology Madras" } },
+        "subtitle": { "text": "B.Tech, Computer Science" },
+        "caption": { "text": "2012 - 2016" }
+      } }
+    }
+  ]
+}

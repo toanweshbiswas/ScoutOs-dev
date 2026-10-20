@@ -1,0 +1,148 @@
+{
+ "data": {
+  "data": {
+   "identityDashProfileComponentsBySectionType": {
+    "*elements": [
+     "urn:li:fsd_profileComponents:EXPERIENCE"
+    ]
+   }
+  }
+ },
+ "included": [
+  {
+   "$type": "com.linkedin.voyager.dash.identity.profile.tetris.ProfileComponents",
+   "entityUrn": "urn:li:fsd_profileComponents:EXPERIENCE",
+   "components": {
+    "pagedListComponent": {
+     "*components": [
+      "urn:li:fsd_profileComponent:exp1",
+      "urn:li:fsd_profileComponent:exp2"
+     ]
+    }
+   }
+  },
+  {
+   "$type": "com.linkedin.voyager.dash.identity.profile.tetris.Component",
+   "entityUrn": "urn:li:fsd_profileComponent:exp1",
+   "components": {
+    "entityComponent": {
+     "titleV2": {
+      "text": {
+       "text": "Partner"
+      }
+     },
+     "subtitle": {
+      "text": "Example Ventures \u00b7 Full-time"
+     },
+     "caption": {
+      "text": "Mar 2022 - Present \u00b7 2 yrs 8 mos"
+     },
+     "subComponents": {
+      "components": [
+       {
+        "components": {
+         "textComponent": {
+          "text": {
+           "text": "Skills: Fundraising \u00b7 Fintech"
+          }
+         }
+        }
+       },
+       {
+        "components": {
+         "fixedListComponent": {
+          "components": [
+           {
+            "components": {
+             "textComponent": {
+              "text": {
+               "text": "Leads seed investments in fintech."
+              }
+             }
+            }
+           }
+          ]
+         }
+        }
+       }
+      ]
+     }
+    }
+   }
+  },
+  {
+   "$type": "com.linkedin.voyager.dash.identity.profile.tetris.Component",
+   "entityUrn": "urn:li:fsd_profileComponent:exp2",
+   "components": {
+    "entityComponent": {
+     "titleV2": {
+      "text": {
+       "text": "Acme Payments"
+      }
+     },
+     "subtitle": {
+      "text": "5 yrs 2 mos"
+     },
+     "subComponents": {
+      "components": [
+       {
+        "components": {
+         "*pagedListComponent": "urn:li:fsd_profilePagedList:acme"
+        }
+       }
+      ]
+     }
+    }
+   }
+  },
+  {
+   "$type": "com.linkedin.voyager.dash.identity.profile.tetris.PagedListComponent",
+   "entityUrn": "urn:li:fsd_profilePagedList:acme",
+   "components": {
+    "elements": [
+     {
+      "components": {
+       "entityComponent": {
+        "titleV2": {
+         "text": {
+          "text": "Head of Product"
+         }
+        },
+        "caption": {
+         "text": "Jan 2019 \u2013 Feb 2022 \u00b7 3 yrs 2 mos"
+        },
+        "subComponents": {
+         "components": [
+          {
+           "components": {
+            "textComponent": {
+             "text": {
+              "text": "Skills: Payments"
+             }
+            }
+           }
+          }
+         ]
+        }
+       }
+      }
+     },
+     {
+      "components": {
+       "entityComponent": {
+        "titleV2": {
+         "text": {
+          "text": "Product Manager"
+         }
+        },
+        "caption": {
+         "text": "Jan 2017 - Dec 2018 \u00b7 2 yrs"
+        }
+       }
+      }
+     }
+    ]
+   }
+  }
+ ]
+}

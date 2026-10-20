@@ -1,0 +1,77 @@
+import { readdir, readFile } from "node:fs/promises";
+import path from "node:path";
+import { env, localMode } from "./env";
+
+export interface Db {
+  query<T = Record<string, unknown>>(sql: string, params?: unknown[]): Promise<T[]>;
+  tx<T>(fn: (db: Db) => Promise<T>): Promise<T>;
+}
+
+type Global = typeof globalThis & { __db?: Promise<Db> };
+const g = globalThis as Global;
+
+// The server connects as the table owner (service role), so RLS does not apply here:
+// every query in src/lib/* filters by user_id itself.
+export function db(): Promise<Db> {
+  if (!g.__db) g.__db = env().DATABASE_URL ? openPostgres(env().DATABASE_URL!) : openPglite();
+  return g.__db;
+}
+
+export async function one<T>(d: Db, sql: string, params?: unknown[]): Promise<T | undefined> {
+  return (await d.query<T>(sql, params))[0];
+}
+
+async function openPostgres(url: string): Promise<Db> {
+  const { default: postgres } = await import("postgres");
+  const sql = postgres(url, { max: 5, prepare: false });
+  const wrap = (s: typeof sql): Db => ({
+    query: (q, p = []) => s.unsafe(q, p as never[]) as never,
+    tx: (fn) => sql.begin((t) => fn(wrap(t as unknown as typeof sql))) as never,
+  });
+  return wrap(sql);
+}
+
+// Local development: real Postgres compiled to WASM, persisted under .pglite/.
+// Runs the same migrations as production plus a small auth shim (Supabase provides `auth` in prod).
+async function openPglite(): Promise<Db> {
+  if (env().NODE_ENV === "production" && !localMode()) throw new Error("DATABASE_URL is required in production (or LOCAL_MODE=1 on localhost)");
+  const { PGlite } = await import("@electric-sql/pglite");
+  const pg = await PGlite.create({ dataDir: path.join(process.cwd(), env().PGLITE_DIR) });
+
+  await migrate(
+    {
+      exec: (sql) => pg.exec(sql).then(() => undefined),
+      query: async (sql, p) => (await pg.query(sql, p)).rows as never,
+    },
+    true,
+  );
+
+  const wrap = (q: { query: typeof pg.query }): Db => ({
+    query: async (s, p = []) => {
+      const t = Date.now();
+      const rows = (await q.query(s, p)).rows;
+      const ms = Date.now() - t;
+      if (process.env.DEBUG_SQL_MS && ms >= Number(process.env.DEBUG_SQL_MS)) console.log(`[sql ${ms}ms] ${s.replace(/\s+/g, " ").slice(0, 140)}`);
+      return rows as never;
+    },
+    tx: (fn) => pg.transaction((t) => fn(wrap(t))) as never,
+  });
+  return wrap(pg);
+}
+
+type MigrationTarget = { exec(sql: string): Promise<void>; query<T>(sql: string, params?: unknown[]): Promise<T[]> };
+
+// Applies db/migrations/*.sql in order, once each, tracked in schema_migrations.
+export async function migrate(t: MigrationTarget, withLocalAuthShim: boolean) {
+  const root = path.join(process.cwd(), "db");
+  const [{ fresh }] = await t.query<{ fresh: boolean }>("select to_regclass('auth.users') is null as fresh");
+  if (fresh && withLocalAuthShim) await t.exec(await readFile(path.join(root, "local-auth-shim.sql"), "utf8"));
+  await t.exec("create table if not exists schema_migrations (name text primary key, applied_at timestamptz not null default now())");
+  const done = new Set((await t.query<{ name: string }>("select name from schema_migrations")).map((r) => r.name));
+  const files = (await readdir(path.join(root, "migrations"))).filter((f) => f.endsWith(".sql")).sort();
+  for (const f of files) {
+    if (done.has(f)) continue;
+    await t.exec(await readFile(path.join(root, "migrations", f), "utf8"));
+    await t.query("insert into schema_migrations (name) values ($1)", [f]);
+  }
+}
