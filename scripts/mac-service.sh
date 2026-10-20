@@ -31,9 +31,19 @@ answers() { curl -s -o /dev/null -w "%{http_code}" --max-time 5 "http://localhos
 stop_service() {
   launchctl bootout "$DOMAIN/$LABEL" 2>/dev/null || true
   for _ in {1..40}; do
-    lsof -nP -iTCP:$PORT -sTCP:LISTEN >/dev/null 2>&1 || return 0
+    lsof -nP -iTCP:$PORT -sTCP:LISTEN >/dev/null 2>&1 || break
     sleep 0.5
   done
+  # Stopping the service stops pnpm, but the Next.js server it started can outlive it and keep the embedded
+  # database open (the database allows one server at a time). Stop anything still holding it.
+  local held
+  held="$(lsof -t +D "$WEB/.pglite" 2>/dev/null | sort -u || true)"
+  if [[ -n "$held" ]]; then
+    kill -TERM ${=held} 2>/dev/null || true
+    sleep 3
+    held="$(lsof -t +D "$WEB/.pglite" 2>/dev/null | sort -u || true)"
+    [[ -n "$held" ]] && kill -KILL ${=held} 2>/dev/null || true
+  fi
 }
 
 build_app() {
