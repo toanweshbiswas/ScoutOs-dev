@@ -23,7 +23,16 @@ export async function one<T>(d: Db, sql: string, params?: unknown[]): Promise<T 
 
 async function openPostgres(url: string): Promise<Db> {
   const { default: postgres } = await import("postgres");
-  const sql = postgres(url, { max: 5, prepare: false });
+  // Hosted (Netlify runs each request in a short-lived function, many at once) every instance must hold as few
+  // connections as possible and let idle ones go, or Supabase's pooler runs out of clients. DATABASE_URL there
+  // should be the transaction pooler (port 6543). A long-running server (this Mac) can keep a few open.
+  const serverless = Boolean(process.env.AWS_LAMBDA_FUNCTION_NAME || process.env.NETLIFY || process.env.VERCEL);
+  const sql = postgres(url, {
+    max: Number(process.env.DATABASE_POOL_MAX) || (serverless ? 2 : 5),
+    idle_timeout: serverless ? 5 : 30,
+    max_lifetime: 60 * 10,
+    prepare: false,
+  });
   // Callers pass jsonb parameters as JSON text (JSON.stringify), which the embedded database parses. postgres.js
   // instead sees the jsonb type and JSON-encodes the text again, storing a JSON *string*. Casting through text
   // makes it send the text as is, so both databases store the same value.
