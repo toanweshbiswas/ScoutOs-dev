@@ -6,9 +6,9 @@ import { settings } from "./settings";
 // everything else, so re-checks never add LinkedIn traffic beyond the cap.
 //
 //   tier       who                                                   every (default)   queue priority
-//   close      starred, or keep-in-touch set                         14 d              80
-//   active     a signal, note or reminder in the last 60 days        21 d              60
-//   everyone   all other connections                                 45 d              20
+//   close      starred, or keep-in-touch set                         7 d               80
+//   active     a signal, note or reminder in the last 60 days        14 d              60
+//   everyone   all other connections                                 21 d              20
 //
 // Priorities slot between a user-requested fetch (100) and first-time imports (50): close and active
 // people are re-checked before strangers get their first fetch; everyone else waits behind imports.

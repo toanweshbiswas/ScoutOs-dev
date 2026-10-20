@@ -25,9 +25,9 @@ const schema = z.object({
 
   // How often things repeat.
   CONNECTIONS_SYNC_HOURS: num(24, 1, 24 * 7),
-  RECHECK_CLOSE_DAYS: num(14, 3, 365), // starred & keep-in-touch
-  RECHECK_ACTIVE_DAYS: num(21, 3, 365), // a signal, note or reminder recently
-  RECHECK_EVERYONE_DAYS: num(45, 7, 365),
+  RECHECK_CLOSE_DAYS: num(7, 3, 365), // starred & keep-in-touch
+  RECHECK_ACTIVE_DAYS: num(14, 3, 365), // a signal, note or reminder recently
+  RECHECK_EVERYONE_DAYS: num(21, 7, 365),
   RECHECK_ACTIVE_WINDOW_DAYS: num(60, 7, 365), // what counts as "recently"
 
   // What the feed shows.
