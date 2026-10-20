@@ -1,4 +1,4 @@
--- What the "Connection Signals" UI lets you do with people and feed items.
+-- What the SapienOs UI lets you do with people and feed items.
 
 -- Star a person (the Starred group).
 alter table contacts add column starred_at timestamptz;
