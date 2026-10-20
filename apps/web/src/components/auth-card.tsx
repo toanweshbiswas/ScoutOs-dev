@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { headers } from "next/headers";
 import { devLogin } from "@/app/actions";
 import { LoginForm } from "./forms";
 import { devAuth, supabaseConfigured } from "@/lib/env";
@@ -14,8 +15,10 @@ const ERRORS: Record<string, string> = {
 };
 
 // Log in and sign up are the same buttons (Supabase Auth): the first sign-in creates your account.
-export function AuthCard({ mode, error, next, signedOut }: { mode: "login" | "signup"; error?: string; next?: string; signedOut?: boolean }) {
+export async function AuthCard({ mode, error, next, signedOut }: { mode: "login" | "signup"; error?: string; next?: string; signedOut?: boolean }) {
   const ready = supabaseConfigured();
+  // The Mac app's window is Electron: no point offering it the Mac app.
+  const inMacApp = /Electron\//.test((await headers()).get("user-agent") ?? "");
   const href = `/auth/google?${new URLSearchParams({ intent: mode, ...(next ? { next } : {}) })}`;
   return (
     <div className="login">
@@ -66,6 +69,11 @@ export function AuthCard({ mode, error, next, signedOut }: { mode: "login" | "si
             </>
           )}
         </span>
+        {!inMacApp && (
+          <span className="small muted">
+            On a Mac? <Link href="/download">Get the Mac app</Link>: it syncs LinkedIn in the background.
+          </span>
+        )}
         <span className="small muted" style={{ fontSize: 11 }}>
           We only use your name, email and photo to sign you in.
         </span>

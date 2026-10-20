@@ -613,3 +613,9 @@ nav.adm-tabs{display:flex;flex-direction:row;gap:4px;border-right:0;border-botto
 .btn:disabled{opacity:.5;cursor:default}
 @media (max-width:820px){.adm-user{grid-template-columns:minmax(0,1fr)}.adm-actions{justify-items:start}.adm-btns{justify-content:flex-start}.adm-facts{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .adm-add .adm-btns{justify-content:flex-start}
+
+/* ───────────── download (/download) ───────────── */
+.login .card.auth.dl{max-width:460px}
+.dl-btn{justify-content:center;padding:10px 16px;font-size:15px}
+.dl-steps{margin:4px 0 0;padding-left:20px;display:grid;gap:10px;font-size:13px;line-height:20px;color:var(--fg-2)}
+.dl-steps b{color:var(--fg)}
