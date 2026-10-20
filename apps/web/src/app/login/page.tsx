@@ -7,7 +7,7 @@ export default function Login() {
     <div className="login">
       <div className="card">
         <span className="logo" aria-hidden="true">mc</span>
-        <h1>Sign in to Connection Signals</h1>
+        <h1>Sign in to SapienOs</h1>
         <p className="muted" style={{ margin: 0 }}>See what changed across your LinkedIn network: new jobs, people leaving a role, promotions.</p>
         {devAuth() ? (
           <>

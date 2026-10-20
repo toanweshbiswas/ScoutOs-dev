@@ -186,7 +186,7 @@ export default async function Runs() {
             <span>This app</span>
           </div>
           <form action={logout} style={{ marginTop: 10 }}>
-            <button className="tlink">Sign out of Connection Signals</button>
+            <button className="tlink">Sign out of SapienOs</button>
           </form>
         </section>
       </div>

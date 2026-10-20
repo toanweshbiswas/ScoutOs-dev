@@ -167,7 +167,7 @@ export function PairButton({ pair }: { pair: (client: "desktop" | "extension") =
       {ext.detected === false && (
         <div className="small warnc">
           Neither the Mac app nor the Chrome extension is running for this page. 
-          Open this app in the Mesh clone Mac app, or load the extension at chrome://extensions (Load unpacked →
+          Open this app in the SapienOs Mac app, or load the extension at chrome://extensions (Load unpacked →
           apps/extension/dist) and reload this page.
         </div>
       )}

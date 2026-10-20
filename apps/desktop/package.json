@@ -2,7 +2,7 @@
   "name": "desktop",
   "version": "0.1.0",
   "private": true,
-  "description": "Mesh clone for Mac: the web app in a window plus the LinkedIn sync agent",
+  "description": "SapienOs for Mac: the web app in a window plus the LinkedIn sync agent",
   "main": "dist/main.js",
   "scripts": {
     "build": "node build.mjs",
@@ -22,7 +22,7 @@
   "dependencies": {},
   "build": {
     "appId": "dev.meshclone.mac",
-    "productName": "Mesh clone",
+    "productName": "SapienOs",
     "directories": {
       "output": "release"
     },

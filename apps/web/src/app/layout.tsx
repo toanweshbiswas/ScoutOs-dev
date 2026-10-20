@@ -7,7 +7,7 @@ import { bootScript } from "@/components/client";
 import { SESSION_COOKIE } from "@/lib/auth";
 import "./globals.css";
 
-export const metadata: Metadata = { title: "Connection Signals", description: "What changed across your LinkedIn network" };
+export const metadata: Metadata = { title: "SapienOs", description: "What changed across your LinkedIn network" };
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const signedIn = Boolean((await cookies()).get(SESSION_COOKIE));

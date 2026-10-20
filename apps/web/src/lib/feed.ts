@@ -16,7 +16,7 @@ import { clampDailyCap, paceLabel, settings } from "./settings";
 import { voyagerConfig } from "./linkedin";
 import { strengthOf, type Strength } from "./crm";
 
-// Read models for the "Connection Signals" UI: the Home feed, People, Search, a person's page and the
+// Read models for the SapienOs UI: the Home feed, People, Search, a person's page and the
 // run panel. Everything is derived from what the sync already records; nothing here calls LinkedIn.
 
 export type FeedFilter = "all" | SignalType | "new" | "founder";

@@ -55,12 +55,12 @@ async function updateBadge() {
   await chrome.action.setBadgeText({ text: needs ? "!" : "" });
   if (needs) await chrome.action.setBadgeBackgroundColor({ color: "#b26b00" });
   await chrome.action.setTitle({ title: !paired
-      ? "Mesh clone: open the app to connect"
+      ? "SapienOs: open the app to connect"
       : last?.state === "wrong_account"
-        ? "Mesh clone: Chrome is signed in to a different LinkedIn account"
+        ? "SapienOs: Chrome is signed in to a different LinkedIn account"
         : needs
-          ? "Mesh clone: log in to LinkedIn"
-          : "Mesh clone: syncing" });
+          ? "SapienOs: log in to LinkedIn"
+          : "SapienOs: syncing" });
 }
 
 chrome.runtime.onMessage.addListener((msg: Msg, sender, reply) => {

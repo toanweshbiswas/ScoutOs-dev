@@ -1,4 +1,4 @@
-# mesh-clone
+# SapienOs
 
 A rebuild of Mesh's LinkedIn profile refresh, enrichment model and contact page. The plan is in
 `../mesh/replica/` (recon, architecture, schema).
@@ -34,11 +34,11 @@ installed.
 
 ```bash
 pnpm --filter desktop start                                   # dev: opens the app against localhost:3200
-MESH_APP_URL=https://your-app.netlify.app pnpm --filter desktop dist   # unsigned "Mesh clone.app" in apps/desktop/release
+MESH_APP_URL=https://your-app.netlify.app pnpm --filter desktop dist   # unsigned "SapienOs.app" in apps/desktop/release
 ```
 
 Which server the app opens, first match wins: `MESH_APP_URL` in the environment, `appUrl` in
-`~/Library/Application Support/Mesh clone/config.json` (menu bar → **Change server…**), then the URL baked in at
+`~/Library/Application Support/Mesh clone/config.json` (the data folder keeps its original name so the LinkedIn login survives the rename) (menu bar → **Change server…**), then the URL baked in at
 build time. Plain http is only accepted for localhost.
 
 ## Extension for production

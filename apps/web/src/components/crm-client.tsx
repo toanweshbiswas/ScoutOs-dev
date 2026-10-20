@@ -227,7 +227,7 @@ export function AccountMenu({ initial, unread, activity, version }: { initial: s
       {open && (
         <div className="menu acct-pop" role="menu" onClick={(e) => e.stopPropagation()}>
           <div className="acct-head">
-            <span className="cap">Connection Signals</span>
+            <span className="cap">SapienOs</span>
             <span className="cap" style={{ color: "var(--fg-3)" }}>{version}</span>
           </div>
           <div className="acct-act">

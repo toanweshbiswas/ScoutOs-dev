@@ -115,7 +115,7 @@ export async function toggleAutoRefresh(on: boolean) {
   revalidatePath("/runs");
 }
 
-// ───────────── Connection Signals actions ─────────────
+// ───────────── SapienOs actions ─────────────
 
 const touch = () => {
   bustReadCache();

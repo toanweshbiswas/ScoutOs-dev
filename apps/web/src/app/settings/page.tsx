@@ -170,7 +170,7 @@ export default async function Settings({ searchParams }: { searchParams: Promise
             {s === "about" && (
               <div className="set-card">
                 <p style={{ margin: 0, lineHeight: "21px" }}>
-                  Connection Signals keeps your LinkedIn network up to date. Your connections and their profiles are fetched by the Mac app,
+                  SapienOs keeps your LinkedIn network up to date. Your connections and their profiles are fetched by the Mac app,
                   signed in to LinkedIn on this Mac, a few a minute within a daily limit. Everything is stored on this computer.
                 </p>
                 <div className="set-line" style={{ marginTop: 12 }}>

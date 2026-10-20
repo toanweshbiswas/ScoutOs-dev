@@ -3,7 +3,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { Agent, CHROME_UA, LINKEDIN_PARTITION } from "./agent";
 
-// Mesh clone for Mac: the web app in a window, a LinkedIn login window, and the sync agent in the
+// SapienOs for Mac: the web app in a window, a LinkedIn login window, and the sync agent in the
 // background with a menu-bar icon, so syncing continues while the window is closed.
 
 declare const __DEFAULT_APP_URL__: string;
@@ -47,7 +47,12 @@ let tray: Tray | null = null;
 let quitting = false;
 let agent: Agent; // created once the app is ready (it needs the data folder)
 
+// The app is called SapienOs, but its data folder (and the macOS keychain entry that encrypts the LinkedIn
+// login cookies) still carry the name it was first installed under. Keeping that internal name means the
+// rename didn't sign anyone out of LinkedIn or unpair the app.
+const APP_NAME = "SapienOs";
 app.setName("Mesh clone");
+app.setAboutPanelOptions({ applicationName: APP_NAME });
 // Separate data folder for tests or a second profile; LinkedIn login and pairing live in here.
 if (process.env.MESH_USER_DATA) app.setPath("userData", process.env.MESH_USER_DATA);
 
@@ -67,7 +72,7 @@ function showMain() {
     height: 820,
     minWidth: 720,
     minHeight: 520,
-    title: "Mesh clone",
+    title: APP_NAME,
     backgroundColor: "#111215",
     webPreferences: { preload: path.join(__dirname, "preload.js"), contextIsolation: true, sandbox: true },
   });
@@ -97,9 +102,9 @@ function showMain() {
 // The window shows a live web app, so it has to survive the server being down or restarting:
 // - if a load fails, show a small "reconnecting" screen and retry every few seconds;
 // - if a page finishes loading but stays empty (an interrupted reload), reload it, a few times at most.
-const offlineHtml = () => `<!doctype html><meta charset="utf-8"><title>Connection Signals</title>
+const offlineHtml = () => `<!doctype html><meta charset="utf-8"><title>SapienOs</title>
 <body style="margin:0;height:100vh;display:grid;place-items:center;background:#111215;color:#9a9ea8;font:14px -apple-system,system-ui,sans-serif">
-<div style="text-align:center"><div style="color:#fff;font-size:15px;margin-bottom:6px">Can't reach Connection Signals</div>
+<div style="text-align:center"><div style="color:#fff;font-size:15px;margin-bottom:6px">Can't reach SapienOs</div>
 Reconnecting to ${APP_URL} …</div></body>`;
 
 function watchForBlankOrOffline(win: BrowserWindow) {
@@ -211,13 +216,13 @@ async function updateTray() {
           ? `Error: ${t.detail}`
           : "Syncing";
   const needsYou = !s.paired || !s.linkedInSession || t?.state === "needs_auth" || t?.state === "wrong_account";
-  tray.setToolTip(`Mesh clone: ${status}`);
+  tray.setToolTip(`${APP_NAME}: ${status}`);
   tray.setTitle(needsYou ? "!" : "");
   tray.setContextMenu(
     Menu.buildFromTemplate([
       { label: status, enabled: false },
       { type: "separator" },
-      { label: "Open Mesh clone", click: showMain },
+      { label: `Open ${APP_NAME}`, click: showMain },
       s.linkedInSession
         ? { label: "Sign out of LinkedIn", click: () => void agent.signOutOfLinkedIn() }
         : { label: "Sign in to LinkedIn…", click: openLinkedInLogin },
@@ -238,7 +243,31 @@ async function updateTray() {
 
 // ───────────── lifecycle ─────────────
 
+// macOS's default menu names items after the internal app name; spell out SapienOs instead.
+function setAppMenu() {
+  Menu.setApplicationMenu(
+    Menu.buildFromTemplate([
+      {
+        label: APP_NAME,
+        submenu: [
+          { role: "about", label: `About ${APP_NAME}` },
+          { type: "separator" },
+          { role: "hide", label: `Hide ${APP_NAME}` },
+          { role: "hideOthers" },
+          { role: "unhide" },
+          { type: "separator" },
+          { role: "quit", label: `Quit ${APP_NAME}` },
+        ],
+      },
+      { role: "editMenu" },
+      { role: "viewMenu" },
+      { role: "windowMenu" },
+    ]),
+  );
+}
+
 app.whenReady().then(() => {
+  setAppMenu();
   APP_URL = resolveAppUrl();
   agent = new Agent();
   const icon = nativeImage.createFromPath(path.join(__dirname, "..", "assets", "trayTemplate.png"));

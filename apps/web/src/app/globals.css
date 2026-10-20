@@ -1,4 +1,4 @@
-/* "Connection Signals" design: 200px nav · 600px main column · run sidebar. Dark first, mirrored light.
+/* SapienOs design: 200px nav · 600px main column · run sidebar. Dark first, mirrored light.
    Base styles come from the design artifact; clone-specific additions are at the end. */
 :root{
   --bg:#000; --bg-2:#090a0b; --field:#141516; --menu:rgba(26,26,26,.78); --menu-solid:#1a1a1a;
