@@ -56,6 +56,12 @@ export async function signInAllowed(userId: string, email: string): Promise<"ok"
   return "ok";
 }
 
+// The social networks SapienOs can connect. Only LinkedIn syncs today; add others here as they're built.
+export const SOCIALS = ["LinkedIn"] as const;
+
+// Which of SOCIALS this user has connected.
+export const connectedSocials = (u: { linkedInHandle: string | null }) => (u.linkedInHandle ? ["LinkedIn"] : []);
+
 // ───────────── overview ─────────────
 
 export interface Overview {
@@ -65,6 +71,7 @@ export interface Overview {
   linkedIn: number;
   suspended: number;
   contacts: number;
+  profilesSynced: number;
   storageMb: number | null;
 }
 
@@ -78,7 +85,9 @@ export async function loadOverview(): Promise<Overview> {
                 or created_at > now() - interval '7 days') as "activeThisWeek",
             (select count(*)::int from linkedin_accounts where bound_slug is not null) as "linkedIn",
             (select count(*)::int from user_status where suspended_at is not null) as suspended,
-            (select count(*)::int from contacts where merged_into_id is null) as contacts`,
+            (select count(*)::int from contacts where merged_into_id is null) as contacts,
+            (select count(*)::int from contact_profiles p join contacts c on c.id = p.contact_id
+              where p.linkedin_fetched_at is not null and c.archived_at is null and c.merged_into_id is null) as "profilesSynced"`,
   ))!;
   // Supabase Storage keeps file sizes in storage.objects; there's no such schema on the embedded database.
   const storage = await one<{ mb: number }>(
@@ -103,6 +112,12 @@ export interface AdminUser {
   linkedInName: string | null;
   linkedInHandle: string | null;
   linkedInStatus: string | null;
+  // LinkedIn connections imported, of how many LinkedIn reported (null until the first import starts).
+  connectionsImported: number;
+  connectionsTotal: number | null;
+  // Full profiles fetched, of everyone in their network (as the app's own sync screen counts them).
+  profilesSynced: number;
+  profilesTotal: number;
   devices: number;
   sessions: number;
   suspendedAt: Date | null;
@@ -112,7 +127,7 @@ export interface AdminUser {
 
 export async function loadUsers(q: string): Promise<AdminUser[]> {
   const term = q.trim().toLowerCase();
-  const rows = await (await db()).query<Omit<AdminUser, "admin">>(
+  const rows = await (await db()).query<Omit<AdminUser, "admin" | "profilesTotal"> & { activeContacts: number }>(
     `select u.id, u.email,
             coalesce(u.raw_user_meta_data->>'full_name', u.raw_user_meta_data->>'name') as name,
             u.raw_app_meta_data->>'provider' as provider,
@@ -120,6 +135,10 @@ export async function loadUsers(q: string): Promise<AdminUser[]> {
             s.last_seen as "lastSeenAt", coalesce(s.active, 0)::int as sessions,
             (select count(*)::int from contacts c where c.user_id = u.id and c.merged_into_id is null) as contacts,
             la.bound_name as "linkedInName", la.bound_slug as "linkedInHandle", la.status as "linkedInStatus",
+            coalesce(la.connections_fetched, 0)::int as "connectionsImported", la.connections_total as "connectionsTotal",
+            (select count(*)::int from contact_profiles p join contacts c on c.id = p.contact_id
+              where p.user_id = u.id and p.linkedin_fetched_at is not null and c.archived_at is null and c.merged_into_id is null) as "profilesSynced",
+            (select count(*)::int from contacts c where c.user_id = u.id and c.archived_at is null) as "activeContacts",
             (select count(*)::int from extension_devices e where e.user_id = u.id and e.revoked_at is null and e.expires_at > now()) as devices,
             st.suspended_at as "suspendedAt", st.suspended_reason as "suspendedReason"
        from auth.users u
@@ -135,7 +154,12 @@ export async function loadUsers(q: string): Promise<AdminUser[]> {
       limit 500`,
     [term],
   );
-  return rows.map((r) => ({ ...r, admin: isAdminEmail(r.email) }));
+  return rows.map(({ activeContacts, ...r }) => ({
+    ...r,
+    // Connections not imported yet still need a full profile each, so they count toward the total.
+    profilesTotal: Math.max(activeContacts, r.connectionsTotal ?? 0, r.profilesSynced),
+    admin: isAdminEmail(r.email),
+  }));
 }
 
 export async function userById(d: Db, id: string) {
