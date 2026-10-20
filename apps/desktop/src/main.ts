@@ -76,6 +76,9 @@ function showMain() {
     backgroundColor: "#111215",
     webPreferences: { preload: path.join(__dirname, "preload.js"), contextIsolation: true, sandbox: true },
   });
+  // The title bar always says SapienOs, not whatever the loaded page's <title> is (an old page, the
+  // offline screen, a sign-in page).
+  mainWindow.on("page-title-updated", (e) => e.preventDefault());
   void mainWindow.loadURL(APP_URL);
   watchForBlankOrOffline(mainWindow);
   // Anything outside the app opens in the user's browser.
