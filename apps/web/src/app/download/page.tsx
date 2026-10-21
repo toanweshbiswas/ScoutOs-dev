@@ -55,12 +55,14 @@ export default async function Download() {
 
         <ol className="dl-steps">
           <li>
-            <b>Open the downloaded file</b> and drag <b>SapienOs</b> into <b>Applications</b>.
+            <b>Open the downloaded file</b> and drag <b>SapienOs</b> onto the <b>Applications</b> folder in that window.{" "}
+            <b>Don&apos;t open it from the installer window</b>: macOS keeps blocking it there. Then eject the installer.
           </li>
           <li>
-            <b>Open SapienOs.</b> The first time, macOS says it can&apos;t check the app for malicious software (it isn&apos;t from the
-            App Store). Click <b>Done</b>, then go to <b>System Settings → Privacy &amp; Security</b>, scroll down and click{" "}
-            <b>Open Anyway</b>. You only do this once.
+            <b>Open SapienOs from Applications.</b> The first time, macOS says it could not verify SapienOs (it isn&apos;t from the App
+            Store). Click <b>Done</b>, then right away open <b>System Settings → Privacy &amp; Security</b>, scroll to <b>Security</b> and
+            click <b>Open Anyway</b>. You only do this once. (The button only shows for a while after macOS blocks the app; if
+            it&apos;s not there, open SapienOs again first.)
           </li>
           <li>
             <b>Continue with Google</b> to sign in. It opens your browser and brings you back to the app.
@@ -69,6 +71,15 @@ export default async function Download() {
             Click <b>Sign in to LinkedIn</b> and log in with your own account. Your connections start syncing.
           </li>
         </ol>
+
+        <details className="dl-help">
+          <summary>Still says it can&apos;t be opened?</summary>
+          <p className="small muted" style={{ margin: "8px 0 6px" }}>
+            Make sure SapienOs is in Applications, then open <b>Terminal</b>, paste this and press Return. It removes the
+            &quot;downloaded from the internet&quot; flag from SapienOs only. Then open SapienOs again.
+          </p>
+          <code className="dl-cmd">xattr -dr com.apple.quarantine /Applications/SapienOs.app</code>
+        </details>
 
         <span className="small muted">
           Not on a Mac, or prefer the browser? <Link href="/login">Use SapienOs on the web</Link>.

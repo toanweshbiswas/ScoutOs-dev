@@ -622,3 +622,6 @@ nav.adm-tabs{display:flex;flex-direction:row;gap:4px;border-right:0;border-botto
 .adm-of{display:grid;gap:4px}
 .adm-bar{display:block;height:4px;border-radius:2px;background:var(--chip);overflow:hidden}
 .adm-bar i{display:block;height:100%;background:var(--accent)}
+.dl-help{font-size:13px;color:var(--fg-2)}
+.dl-help summary{cursor:pointer;color:var(--fg)}
+.dl-cmd{display:block;padding:8px 10px;border-radius:6px;background:var(--chip);font-size:12px;overflow-wrap:anywhere;user-select:all}
