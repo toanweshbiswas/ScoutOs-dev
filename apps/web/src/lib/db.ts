@@ -21,7 +21,24 @@ export async function one<T>(d: Db, sql: string, params?: unknown[]): Promise<T 
   return (await d.query<T>(sql, params))[0];
 }
 
-async function openPostgres(url: string): Promise<Db> {
+// Supabase's session pooler (port 5432) gives every connection its own slot, at most 15 on the free plan, so a
+// handful of busy Netlify functions plus this Mac filled it and pages failed with EMAXCONNSESSION. The
+// transaction pooler (6543) shares server connections between clients and allows far more; the app needs
+// nothing session-specific (no LISTEN, advisory locks or session settings; prepare is off). So a Supabase
+// pooler URL on 5432 is switched to 6543, unless DATABASE_SESSION_MODE=1.
+export function poolerUrl(url: string): string {
+  try {
+    const u = new URL(url);
+    if (u.hostname.endsWith(".pooler.supabase.com") && (u.port === "5432" || u.port === "") && process.env.DATABASE_SESSION_MODE !== "1") {
+      u.port = "6543";
+      return u.toString();
+    }
+  } catch {}
+  return url;
+}
+
+async function openPostgres(rawUrl: string): Promise<Db> {
+  const url = poolerUrl(rawUrl);
   const { default: postgres } = await import("postgres");
   // Hosted (Netlify runs each request in a short-lived function, many at once) every instance must hold as few
   // connections as possible and let idle ones go, or Supabase's pooler runs out of clients. DATABASE_URL there
