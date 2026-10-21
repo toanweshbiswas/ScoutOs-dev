@@ -24,11 +24,14 @@ export async function AuthCard({ mode, error, next, signedOut }: { mode: "login"
     <div className="login">
       <div className="card auth">
         <span className="logo" aria-hidden="true">S</span>
-        <h1>{mode === "signup" ? "Create your SapienOs account" : "Log in to SapienOs"}</h1>
+        {/* The Mac app opens here for anyone not signed in, new or returning: one welcome, one button. */}
+        <h1>{inMacApp ? "Welcome to SapienOs" : mode === "signup" ? "Create your SapienOs account" : "Log in to SapienOs"}</h1>
         <p className="muted" style={{ margin: 0 }}>
-          {mode === "signup"
-            ? "Keep up with your network: new jobs, people leaving a role, promotions and who's starting something."
-            : "Welcome back. See what changed across your network."}
+          {inMacApp
+            ? "Sign in with Google to get started. New here? The same button creates your account."
+            : mode === "signup"
+              ? "Keep up with your network: new jobs, people leaving a role, promotions and who's starting something."
+              : "Welcome back. See what changed across your network. New here? Continue with Google creates your account."}
         </p>
         {signedOut && !error && (
           <p className="notice" role="status" style={{ margin: 0 }}>
@@ -58,17 +61,21 @@ export async function AuthCard({ mode, error, next, signedOut }: { mode: "login"
             <span className="small muted">Temporary local sign-in, goes away once Supabase sign-in is set up.</span>
           </>
         )}
-        <span className="small muted auth-switch">
-          {mode === "signup" ? (
-            <>
-              Already have an account? <Link href="/login">Log in</Link>
-            </>
-          ) : (
-            <>
-              New to SapienOs? <Link href="/signup">Create an account</Link>
-            </>
-          )}
-        </span>
+        {inMacApp ? (
+          ready && <span className="small muted">Google opens in your browser, then brings you back here.</span>
+        ) : (
+          <span className="small muted auth-switch">
+            {mode === "signup" ? (
+              <>
+                Already have an account? <Link href="/login">Log in</Link>
+              </>
+            ) : (
+              <>
+                New to SapienOs? <Link href="/signup">Create an account</Link>
+              </>
+            )}
+          </span>
+        )}
         {!inMacApp && (
           <span className="small muted">
             On a Mac? <Link href="/download">Get the Mac app</Link>: it syncs LinkedIn in the background.

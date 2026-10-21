@@ -1,6 +1,6 @@
 import { app, BrowserWindow, ipcMain, Menu, nativeImage, shell, Tray, type IpcMainInvokeEvent } from "electron";
 import { createHash, randomBytes } from "node:crypto";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { Agent, CHROME_UA, LINKEDIN_PARTITION } from "./agent";
 
@@ -65,8 +65,26 @@ if (!app.requestSingleInstanceLock()) app.quit();
 // browser opens sapienos://auth?code=…, and the app trades code + secret for a session in its window.
 const PROTOCOL = "sapienos";
 if (!process.env.MESH_USER_DATA) app.setAsDefaultProtocolClient(PROTOCOL);
-let signInVerifier: string | null = null;
 let pendingAuthLink: string | null = null;
+
+// The secret for the sign-in in progress, kept on disk for 15 minutes rather than only in memory, so the
+// hand-back still works if the app was restarted or the browser took a while.
+const SIGN_IN_TTL_MS = 15 * 60_000;
+const signInFile = () => path.join(app.getPath("userData"), "signin.json");
+function saveVerifier(verifier: string) {
+  try {
+    writeFileSync(signInFile(), JSON.stringify({ verifier, at: Date.now() }), { mode: 0o600 });
+  } catch {}
+}
+function takeVerifier(): string | null {
+  try {
+    const { verifier, at } = JSON.parse(readFileSync(signInFile(), "utf8")) as { verifier: string; at: number };
+    rmSync(signInFile(), { force: true });
+    return typeof verifier === "string" && Date.now() - at < SIGN_IN_TTL_MS ? verifier : null;
+  } catch {
+    return null;
+  }
+}
 
 const isGoogleStart = (url: string) => {
   try {
@@ -77,11 +95,15 @@ const isGoogleStart = (url: string) => {
   }
 };
 
+// Opens Google in the browser and shows "Finish signing in in your browser" in the window meanwhile.
 function startBrowserSignIn(url: string) {
-  signInVerifier = randomBytes(32).toString("base64url");
+  const verifier = randomBytes(32).toString("base64url");
+  saveVerifier(verifier);
   const u = new URL(url);
-  u.searchParams.set("desktop", createHash("sha256").update(signInVerifier).digest("base64url"));
+  u.searchParams.set("desktop", createHash("sha256").update(verifier).digest("base64url"));
   void shell.openExternal(u.toString());
+  const intent = u.searchParams.get("intent") === "signup" ? "signup" : "login";
+  void mainWindow?.loadURL(`${APP_URL}/signin/waiting?intent=${intent}`);
 }
 
 function handleAuthLink(link: string) {
@@ -98,11 +120,12 @@ function handleAuthLink(link: string) {
   } catch {
     return;
   }
-  if (!code || !signInVerifier) return; // not a sign-in this app started
-  const verifier = signInVerifier;
-  signInVerifier = null;
+  if (!code) return;
   showMain();
-  void mainWindow?.loadURL(`${APP_URL}/auth/desktop?${new URLSearchParams({ code, verifier })}`);
+  const verifier = takeVerifier();
+  // No sign-in in progress here (too old, or started on another Mac): say so instead of doing nothing.
+  if (!verifier) void mainWindow?.loadURL(`${APP_URL}/login?error=expired`);
+  else void mainWindow?.loadURL(`${APP_URL}/auth/desktop?${new URLSearchParams({ code, verifier })}`);
   mainWindow?.focus();
 }
 

@@ -625,3 +625,4 @@ nav.adm-tabs{display:flex;flex-direction:row;gap:4px;border-right:0;border-botto
 .dl-help{font-size:13px;color:var(--fg-2)}
 .dl-help summary{cursor:pointer;color:var(--fg)}
 .dl-cmd{display:block;padding:8px 10px;border-radius:6px;background:var(--chip);font-size:12px;overflow-wrap:anywhere;user-select:all}
+.waiting{display:flex;align-items:center;gap:10px;font-size:13px;color:var(--fg-2)}
