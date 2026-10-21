@@ -1,6 +1,6 @@
 {
   "name": "desktop",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "description": "SapienOs for Mac: the web app in a window plus the LinkedIn sync agent",
   "main": "dist/main.js",
@@ -45,7 +45,7 @@
       "target": [
         "dir"
       ],
-      "identity": null,
+      "identity": "-",
       "hardenedRuntime": false
     },
     "extraMetadata": {
