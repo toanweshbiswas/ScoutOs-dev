@@ -16,7 +16,7 @@ const schema = z.object({
 
   // Daily limits.
   LINKEDIN_DEFAULT_DAILY_CAP: num(60, 1, 300), // full profiles a day for a new account
-  LINKEDIN_MAX_DAILY_CAP: num(150, 1, 300), // the most a user can choose in Runs
+  LINKEDIN_MAX_DAILY_CAP: num(300, 1, 300), // the most a user can choose in Runs (each account picks its own)
   CONNECTIONS_PAGES_PER_DAY: num(100, 1, 500), // 40 connections per page
 
   // When LinkedIn pushes back: pause for BASE, doubling each time, up to MAX (minutes).
