@@ -1,4 +1,5 @@
 import { changeDailyCap, logout, pairExtension, toggleAutoRefresh } from "../actions";
+import { zoneName } from "@/lib/time";
 import { CollapseButton, SwitchAccountButton } from "@/components/client";
 import { AutoRefresh, PairButton } from "@/components/forms";
 import { RunPanelView, Shell } from "@/components/shell";
@@ -161,7 +162,7 @@ export default async function Runs() {
             Why a limit: every full profile is a profile view on your own LinkedIn account. Viewing hundreds a day looks automated to
             LinkedIn, which first asks the app to slow down and can then restrict the account. {run.dailyCap} a day is the cautious
             default; {run.maxDailyCap} is the most this app allows. Lower is safer. Re-checks and first-time fetches both count toward it,
-            and it resets at {new Date(Date.UTC(2000, 0, 1)).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })} your time.
+            and it resets at midnight your time ({zoneName(run.timeZone)}).
           </p>
           <form action={toggleAutoRefresh.bind(null, !run.autoRefresh)} className="kv">
             <div>

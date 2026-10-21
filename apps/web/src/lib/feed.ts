@@ -14,6 +14,7 @@ import { db, one } from "./db";
 import { nextRecheck, type RecheckTier } from "./recheck";
 import { clampDailyCap, paceLabel, settings } from "./settings";
 import { voyagerConfig } from "./linkedin";
+import { dayKey, startOfDay as zoneDayStart, storedTimeZone, userTimeZone } from "./time";
 import { strengthOf, type Strength } from "./crm";
 
 // Read models for the SapienOs UI: the Home feed, People, Search, a person's page and the
@@ -407,6 +408,8 @@ export interface RunPanel {
   profilesDone: number;
   profilesTotal: number;
   eta: { days: number; finishOn: Date; minutesPerDay: number } | null;
+  // The user's time zone: "today", the daily reset and every time shown on the panel use it.
+  timeZone: string;
   linkedin: ConnectedAccount;
 }
 
@@ -421,11 +424,17 @@ export interface ConnectedAccount {
   devices: { label: string; signedInAs: string | null; matches: boolean; lastSeen: Date | null }[];
 }
 
-export const loadRunPanel = cache((userId: string): Promise<RunPanel> => memo(`run:${userId}`, () => loadRunPanelUncached(userId)));
+// Saves the browser's time zone first (when there's a browser), so the very first view is already in it.
+export const loadRunPanel = cache(async (userId: string): Promise<RunPanel> => {
+  const tz = await userTimeZone(userId).catch(() => "");
+  return memo(`run:${userId}:${tz}`, () => loadRunPanelUncached(userId));
+});
 
 async function loadRunPanelUncached(userId: string): Promise<RunPanel> {
   const d = await db();
-  const today = new Date().toISOString().slice(0, 10);
+  const timeZone = await storedTimeZone(d, userId);
+  const today = dayKey(timeZone);
+  const dayStart = zoneDayStart(timeZone);
   const [acct, queued, times, contacts, feed, devices, done] = await Promise.all([
     one<{
       status: string;
@@ -453,8 +462,8 @@ async function loadRunPanelUncached(userId: string): Promise<RunPanel> {
     ),
     one<{ n: number }>(d, "select count(*)::int as n from refresh_jobs where user_id = $1 and status in ('queued','leased')", [userId]),
     d.query<{ finished_at: Date }>(
-      "select finished_at from refresh_jobs where user_id = $1 and status = 'done' and finished_at >= date_trunc('day', now()) order by finished_at",
-      [userId],
+      "select finished_at from refresh_jobs where user_id = $1 and status = 'done' and finished_at >= $2 order by finished_at",
+      [userId, dayStart],
     ),
     one<{ n: number }>(d, "select count(*)::int as n from contacts where user_id = $1 and archived_at is null", [userId]),
     loadFeed(userId),
@@ -482,21 +491,19 @@ async function loadRunPanelUncached(userId: string): Promise<RunPanel> {
   let eta: RunPanel["eta"] = null;
   if (remaining > 0) {
     const leftToday = Math.max(0, cap - usedToday);
-    // Limits reset at midnight UTC: whatever doesn't fit today takes one more day per `cap` profiles.
+    // Limits reset at midnight in the user's zone: whatever doesn't fit today takes one more day per `cap` profiles.
     const days = remaining <= leftToday ? 0 : Math.ceil((remaining - leftToday) / cap);
     const finish = new Date();
     if (days > 0) {
-      finish.setUTCDate(finish.getUTCDate() + days);
-      finish.setUTCHours(0, 0, 0, 0);
-      finish.setTime(finish.getTime() + Math.min(remaining, cap) * perProfileMin * 60_000);
+      const lastDay = zoneDayStart(timeZone, new Date(dayStart.getTime() + (days + 0.5) * 86_400_000));
+      const onLastDay = remaining - leftToday - (days - 1) * cap;
+      finish.setTime(lastDay.getTime() + onLastDay * perProfileMin * 60_000);
     } else finish.setTime(finish.getTime() + remaining * perProfileMin * 60_000);
     eta = { days, finishOn: finish, minutesPerDay: Math.round(cap * perProfileMin) };
   }
   const weekAgo = Date.now() - 7 * 86_400_000;
   const week = feed.filter((i) => i.at.getTime() > weekAgo);
   const types: (SignalType | "new")[] = ["headline", "job", "left", "promo", "new"];
-  const startOfDay = new Date();
-  startOfDay.setHours(0, 0, 0, 0);
   return {
     status: acct?.status ?? "disconnected",
     userPaused: acct?.user_paused ?? false,
@@ -509,7 +516,7 @@ async function loadRunPanelUncached(userId: string): Promise<RunPanel> {
     connectionsSynced: acct?.connections_fetched ?? 0,
     lastConnectionsSync: acct?.last_connections_sync_at ?? null,
     syncing: Boolean(acct?.connections_sync_started_at || acct?.connections_sync_requested),
-    changesToday: feed.filter((i) => i.at >= startOfDay).length,
+    changesToday: feed.filter((i) => i.at >= dayStart).length,
     founders: feed.filter((i): i is Extract<FeedItem, { kind: "signal" }> => i.kind === "signal" && i.founder).slice(0, 6),
     byType: types.map((type) => ({
       type,
@@ -522,6 +529,7 @@ async function loadRunPanelUncached(userId: string): Promise<RunPanel> {
     profilesDone,
     profilesTotal,
     eta,
+    timeZone,
     linkedin: {
       app: "linkedin",
       name: acct?.bound_name ?? null,

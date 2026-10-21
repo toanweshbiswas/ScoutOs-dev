@@ -17,6 +17,7 @@ import { HttpError } from "./http";
 import { rebuildContactProfile } from "./profiles";
 import { planRechecks } from "./recheck";
 import { clampDailyCap, settings } from "./settings";
+import { dayKey, storedTimeZone } from "./time";
 
 // The server owns every safety limit (spacing, daily caps, back-off) so a buggy or modified extension
 // cannot make a user's LinkedIn account burst requests.
@@ -119,7 +120,8 @@ export async function lease(userId: string, deviceId: string): Promise<LeaseResu
     const since = a.last_lease_at ? now - a.last_lease_at.getTime() : Infinity;
     if (since < spacing) return { work: null, waitMs: spacing - since, reason: "spacing" };
 
-    const today = new Date().toISOString().slice(0, 10);
+    // The daily limits reset at midnight in the user's time zone.
+    const today = dayKey(await storedTimeZone(t, userId));
     const profilesUsed = a.cap_day === today ? a.profiles_fetched_today : 0;
     const pagesUsed = a.cap_day === today ? a.connections_pages_today : 0;
     const cap = clampDailyCap(a.daily_cap); // never above the configured maximum, whatever is stored

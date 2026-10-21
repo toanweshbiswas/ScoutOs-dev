@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { fmtDate, fmtTime, fmtWhen, startOfDay, userTimeZone } from "@/lib/time";
 import { Suspense } from "react";
 import { newGroup } from "@/app/actions";
 import { currentUser } from "@/lib/auth";
@@ -31,6 +32,7 @@ export async function Shell({
   children: React.ReactNode;
 }) {
   const { userId } = await currentUser();
+  await userTimeZone(userId); // saves the browser's time zone if it changed, before the panels below use it
   const d = await db();
   const [people, feed, run, me, notes, groups, prefs, activity] = await Promise.all([
     loadPeople(userId),
@@ -164,7 +166,7 @@ export async function Shell({
 function runStatus(run: Awaited<ReturnType<typeof loadRunPanel>>): { text: string; paused: boolean } {
   if (run.userPaused) return { text: "Paused until you resume", paused: true };
   if (run.status === "needs_auth") return { text: "Signed out of LinkedIn: sign in again in the app", paused: true };
-  if (run.pausedUntil) return { text: `LinkedIn asked us to slow down · resumes ${run.pausedUntil.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`, paused: true };
+  if (run.pausedUntil) return { text: `LinkedIn asked us to slow down · resumes ${fmtWhen(run.pausedUntil, run.timeZone)}`, paused: true };
   if (run.status === "disconnected") return { text: "LinkedIn not connected: see Connect LinkedIn above", paused: true };
   if (run.syncing) return { text: `Importing connections · ${run.connectionsSynced}${run.connectionsTotal ? ` of ${run.connectionsTotal}` : ""}`, paused: false };
   if (run.fetchedToday >= run.dailyCap) return { text: "Daily limit reached · continues tomorrow", paused: true };
@@ -191,7 +193,6 @@ export async function RunStrip() {
 }
 
 const days = (n: number) => (n === 1 ? "1 day" : `${n.toLocaleString()} days`);
-const fmtDay = (d: Date) => d.toLocaleDateString("en-US", { month: "short", day: "numeric", ...(d.getFullYear() !== new Date().getFullYear() ? { year: "numeric" } : {}) });
 
 export async function RunPanelView({ full }: { full?: boolean }) {
   const { userId } = await currentUser();
@@ -202,9 +203,9 @@ export async function RunPanelView({ full }: { full?: boolean }) {
   const remaining = run.profilesTotal - run.profilesDone;
   const st = runStatus(run);
   const max = Math.max(1, ...run.byType.map((t) => t.count));
-  // A 24-hour track with a tick for every full profile fetched today and a line at now.
-  const dayStart = new Date();
-  dayStart.setHours(0, 0, 0, 0);
+  // A 24-hour track (midnight to midnight in the user's time zone) with a tick for every full profile fetched
+  // today and a line at now.
+  const dayStart = startOfDay(run.timeZone);
   const pct = (d: Date) => `${(((d.getTime() - dayStart.getTime()) / 86_400_000) * 100).toFixed(2)}%`;
   return (
     <div className="panel" style={full ? { maxWidth: "none" } : undefined}>
@@ -247,8 +248,8 @@ export async function RunPanelView({ full }: { full?: boolean }) {
             {run.eta === null
               ? "Every full profile is fetched."
               : run.eta.days === 0
-                ? `Done today, around ${run.eta.finishOn.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`
-                : `About ${days(run.eta.days)} to go · done around ${fmtDay(run.eta.finishOn)} at ${run.dailyCap} a day`}
+                ? `Done today, around ${fmtTime(run.eta.finishOn, run.timeZone)}`
+                : `About ${days(run.eta.days)} to go · done around ${fmtDate(run.eta.finishOn, run.timeZone)} at ${run.dailyCap} a day`}
           </div>
           {run.eta && run.eta.days > 0 && faster.length > 0 && (
             <div className="overall-alt">

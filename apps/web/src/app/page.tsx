@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { dayKey } from "@/lib/time";
 import { CollapseButton, FilterMenu, MarkAllDone } from "@/components/client";
 import { FeedList, itemPerson, type ListItem, type ReconnectItem } from "@/components/feed-list";
 import { RunStrip, Shell } from "@/components/shell";
@@ -30,7 +31,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ f
 
   // Due reconnects, three to a card like Mesh's "Reflect on your relationship with…". A card is done
   // once marked; their rhythm restarts then, so they drop off.
-  const today = new Date().toISOString().slice(0, 10);
+  const today = dayKey(run.timeZone);
   const doneKeys = due.length
     ? new Set((await (await db()).query<{ key: string }>("select key from feed_item_state where user_id = $1 and key like 'r:%'", [userId])).map((r) => r.key))
     : new Set<string>();

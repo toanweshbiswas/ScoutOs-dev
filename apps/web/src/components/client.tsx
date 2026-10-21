@@ -85,7 +85,9 @@ export function CollapseButton({ open }: { open?: boolean }) {
   );
 }
 
-export const bootScript = `try{var t=localStorage.getItem("cs-theme");if(t)document.documentElement.dataset.theme=t;}catch(e){}`;
+// Runs before the page paints: the saved theme, and the browser's time zone in a cookie the server reads
+// (lib/time.ts), so times and "today" are the user's, not the server's (UTC).
+export const bootScript = `try{var t=localStorage.getItem("cs-theme");if(t)document.documentElement.dataset.theme=t;}catch(e){}try{var z=Intl.DateTimeFormat().resolvedOptions().timeZone;if(z&&document.cookie.indexOf("tz="+encodeURIComponent(z))<0)document.cookie="tz="+encodeURIComponent(z)+";path=/;max-age=31536000;samesite=lax";}catch(e){}`;
 export function RestoreCollapsed() {
   useEffect(() => {
     if (store.get("cs-collapsed") === "1") document.getElementById("app")?.classList.add("collapsed");

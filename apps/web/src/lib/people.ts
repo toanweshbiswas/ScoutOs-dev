@@ -1,5 +1,6 @@
 import { db, one } from "./db";
 import { HttpError } from "./http";
+import { storedTimeZone } from "./time";
 
 // Things you do to a person from the feed or their page. Each checks the contact belongs to the user.
 
@@ -34,9 +35,13 @@ export async function setReminder(userId: string, contactId: string, inDays: num
   const d = await owned(userId, contactId);
   await d.query("update reminders set done_at = now() where contact_id = $1 and done_at is null", [contactId]);
   if (inDays) {
+    // Due at the user's default reminder time (Settings, 08:00 unless changed), on that day in their time zone.
+    const tz = await storedTimeZone(d, userId);
     await d.query(
-      "insert into reminders (user_id, contact_id, due_at) values ($1, $2, date_trunc('day', now()) + ($3 || ' days')::interval + interval '9 hours')",
-      [userId, contactId, String(inDays)],
+      `insert into reminders (user_id, contact_id, due_at)
+       values ($1, $2, (date_trunc('day', now() at time zone $4) + ($3 || ' days')::interval
+                        + coalesce((select reminder_time from user_prefs where user_id = $1), '08:00')::interval) at time zone $4)`,
+      [userId, contactId, String(inDays), tz],
     );
   }
 }
