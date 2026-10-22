@@ -9,3 +9,6 @@ export const POST = route(async (req: Request) => {
   await rehostPendingAvatars(userId, 2_500).catch((e) => console.warn("[avatars] pending re-host failed:", e instanceof Error ? e.message : e));
   return json(result);
 });
+
+// Where the host allows it (Vercel), give a sync upload up to a minute instead of the default.
+export const maxDuration = 60;

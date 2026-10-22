@@ -11,3 +11,6 @@ export const POST = route(async (req: Request, ctx: { params: Promise<{ id: stri
   bustReadCache();
   return json({ ok: true });
 });
+
+// Where the host allows it (Vercel), give a sync upload up to a minute instead of the default.
+export const maxDuration = 60;
