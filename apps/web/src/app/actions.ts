@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import type { FieldName } from "@mesh/core";
 import { SESSION_COOKIE, createExtensionToken, currentUser, endAllSessions, endSession, extensionDeviceHealthy, issueSessionToken, type ExtensionCredentials } from "@/lib/auth";
-import { addContactFromLinkedIn, requestRefresh, revokeDevice, setOverride } from "@/lib/contacts";
+import { addContactFromLinkedIn, prioritizeIfPending, requestRefresh, revokeDevice, setOverride } from "@/lib/contacts";
 import { db, one } from "@/lib/db";
 import { requestConnectionsSync, retryNow, setAutoRefresh, setDailyCap, setUserPaused, switchLinkedInAccount } from "@/lib/linkedin";
 import { addNote, deleteNote, setDone, setKeepInTouch, setReminder, setStarred } from "@/lib/people";
@@ -64,6 +64,13 @@ export async function addContact(_: FormState, form: FormData): Promise<FormStat
     return { error: message(e) };
   }
   redirect(`/people/${id}`);
+}
+
+// The Mac app opens people without asking the server for the page; this keeps "opening someone whose full
+// profile hasn't been fetched moves them to the front of the queue".
+export async function openedPerson(contactId: string) {
+  const { userId } = await currentUser();
+  if (/^[0-9a-f-]{36}$/.test(contactId)) await prioritizeIfPending(userId, contactId);
 }
 
 export async function refreshContact(contactId: string) {

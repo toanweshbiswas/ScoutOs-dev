@@ -5,6 +5,7 @@ import { memo } from "./memo";
 import { rebuildContactProfile } from "./profiles";
 import type { PersonRef, PersonRow } from "./feed";
 import { groupDuplicates, type DuplicateSet, type Strength } from "./people-model";
+import { dueReconnects, type ReconnectDue } from "./feed-model";
 
 // Groups, related people, network strength, reconnect suggestions, duplicates, archive and preferences.
 // Everything here is the user's own data; nothing calls LinkedIn.
@@ -25,14 +26,7 @@ async function ownContacts(d: Db, userId: string, ids: string[]) {
 export { GROUP_COLORS, type GroupColor } from "./people-model";
 import { GROUP_COLORS, type GroupColor } from "./people-model";
 
-// Reconnect rhythms offered for a group or a person, in days; null turns it off.
-export const CADENCES: { days: number | null; label: string; short: string }[] = [
-  { days: 7, label: "Every week", short: "Wk" },
-  { days: 30, label: "Every month", short: "Mo" },
-  { days: 90, label: "Every quarter", short: "Qr" },
-  { days: 365, label: "Every year", short: "Yr" },
-  { days: null, label: "No reminders", short: "Off" },
-];
+export { CADENCES } from "./people-model";
 
 export interface Group {
   id: string;
@@ -158,10 +152,7 @@ export const STRENGTH_LABEL: Record<Strength, string> = { high: "High", medium: 
 
 // ───────────── reconnect suggestions ─────────────
 
-export interface ReconnectDue extends PersonRef {
-  everyDays: number;
-  lastTouch: Date;
-}
+export { type ReconnectDue } from "./feed-model";
 
 // People with a rhythm (their own keep-in-touch, or a group's) whose last touch (a note, a finished reminder,
 // a reconnect you marked done, or when the rhythm started) is older than the rhythm.
@@ -183,11 +174,7 @@ export const loadReconnects = cache((userId: string): Promise<ReconnectDue[]> =>
         and (rc.every_days is not null or gm.days is not null)`,
     [userId],
   );
-  const now = Date.now();
-  return rows
-    .filter((r) => new Date(r.last_touch).getTime() + r.every_days * 86_400_000 <= now)
-    .sort((a, b) => new Date(a.last_touch).getTime() - new Date(b.last_touch).getTime())
-    .map((r) => ({ id: r.id, name: r.name ?? "Unnamed", avatarId: r.avatar_id, everyDays: r.every_days, lastTouch: new Date(r.last_touch) }));
+  return dueReconnects(rows);
 }));
 
 export async function markReconnected(userId: string, contactIds: string[]) {

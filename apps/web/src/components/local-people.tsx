@@ -1,11 +1,11 @@
 "use client";
 
-import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import Link, { useRouter } from "./nav";
+import { useEffect } from "react";
+import { useLocal } from "./mac/use-local";
 import { PersonRowView, sortPeople, type PeopleSort } from "./people";
 import { useLocalData } from "./local-data";
-import { loadPeopleLocal, PEOPLE_TABLES, type LocalPeople } from "@/lib/local/people";
+import { loadPeopleLocal, PEOPLE_TABLES } from "@/lib/local/people";
 import { withSel } from "@/lib/urls";
 
 // People in the Mac app: the list is built from the on-device copy (stage 2 of offline-first), not sent by the
@@ -29,25 +29,7 @@ export function LocalPeopleList({
 }) {
   const local = useLocalData();
   const router = useRouter();
-  const [data, setData] = useState<LocalPeople | null>(null);
-  const ready = Boolean(local?.db) && Boolean(local?.hasCopy);
-
-  useEffect(() => {
-    if (!local?.db || !ready) return;
-    const db = local.db;
-    let alive = true;
-    const load = () =>
-      loadPeopleLocal(db, feedDays)
-        .then((d) => alive && setData(d))
-        .catch((e) => console.warn("[local people]", e instanceof Error ? e.message : e));
-    void load();
-    const stop = db.onChange({ onChange: () => void load() }, { tables: PEOPLE_TABLES, throttleMs: 800 });
-    return () => {
-      alive = false;
-      stop();
-    };
-  }, [local?.db, ready, feedDays]);
-
+  const data = useLocalPeople(feedDays);
   const list = data ? sortPeople(data.people, sort) : [];
   const selected = sel && list.some((p) => p.id === sel) ? sel : list[0]?.id;
 
@@ -88,7 +70,7 @@ export function LocalPeopleList({
           {list.length.toLocaleString()} {list.length === 1 ? "person" : "people"}
         </span>
         {data.duplicates.length > 0 && (
-          <Link className="tlink blue" href="/people?tab=duplicates">
+          <Link className="tlink blue" href="/people?tab=duplicates" prefetch={false}>
             {data.duplicates.length} possible duplicates →
           </Link>
         )}
@@ -115,3 +97,6 @@ export function LocalPeopleList({
     </>
   );
 }
+
+// Everyone, from the on-device copy; shared by People, Search and groups (one load, kept current).
+export const useLocalPeople = (feedDays: number) => useLocal(`people:${feedDays}`, (db) => loadPeopleLocal(db, feedDays), PEOPLE_TABLES, 800);

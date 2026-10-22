@@ -184,3 +184,42 @@ export const GROUP_COLORS = {
   grey: "#9a9a9a", graphite: "#6b6b6b", charcoal: "#474747",
 } as const;
 export type GroupColor = keyof typeof GROUP_COLORS;
+
+// Same query language as the design's search tips: plain words, [a b] for either, -word to exclude,
+// and keywords founder / left / headline / notes / starred.
+export function searchPeople(rows: PersonRow[], q: string): PersonRow[] {
+  const tokens = q.toLowerCase().match(/\[[^\]]*\]|-?"[^"]*"|\S+/g) ?? [];
+  if (!tokens.length) return [];
+  return rows.filter((p) =>
+    tokens.every((t) => {
+      if (t.startsWith("[")) return t.slice(1, -1).split(/\s+/).filter(Boolean).some((o) => p.hay.includes(o));
+      const neg = t.startsWith("-");
+      const w = (neg ? t.slice(1) : t).replace(/"/g, "");
+      if (!w) return true;
+      const hit =
+        w === "founder" ? p.founder
+        : w === "left" ? p.signalTypes.includes("left")
+        : w === "headline" ? p.signalTypes.includes("headline")
+        : w === "notes" ? p.hasNotes
+        : w === "starred" ? p.starred
+        : p.hay.includes(w);
+      return neg ? !hit : hit;
+    }),
+  );
+}
+
+// Reconnect rhythms offered for a group or a person, in days; null turns it off.
+export const CADENCES: { days: number | null; label: string; short: string }[] = [
+  { days: 7, label: "Every week", short: "Wk" },
+  { days: 30, label: "Every month", short: "Mo" },
+  { days: 90, label: "Every quarter", short: "Qr" },
+  { days: 365, label: "Every year", short: "Yr" },
+  { days: null, label: "No reminders", short: "Off" },
+];
+
+export interface NoteRow {
+  id: string;
+  body: string;
+  createdAt: Date;
+  person: PersonRef;
+}

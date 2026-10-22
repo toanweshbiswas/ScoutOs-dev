@@ -1,7 +1,7 @@
 "use client";
 
-import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import Link, { useRouter } from "./nav";
+import { usePathname } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, useTransition } from "react";
 import {
   archivePeople, askNetwork, editGroup, findPeople, groupMembers, ignoreDuplicates, logout, mergeDuplicates, newGroup,

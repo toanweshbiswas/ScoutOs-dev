@@ -1,5 +1,6 @@
 import { looksLikeFounder, type EducationItem, type Signal, type SignalType, type WorkItem } from "@mesh/core";
 import { buildPersonPage, type PersonPage } from "./person-model";
+import { buildFeed, navCounts, type FeedItem, type NavCounts, type NewConnectionsDay } from "./feed-model";
 import { buildPeople, signalsFrom, strengthOf, type ChangeBatch, type PersonRaw, type PersonRef, type PersonRow, type Strength } from "./people-model";
 import { cache } from "react";
 import { memo } from "./memo";
@@ -9,20 +10,12 @@ import { clampDailyCap, paceLabel, settings } from "./settings";
 import { voyagerConfig } from "./linkedin";
 import { dayKey, startOfDay as zoneDayStart, storedTimeZone, userTimeZone } from "./time";
 // The people list's model is shared with the Mac app's on-device copy (lib/local/people.ts).
-export { lastName, type PersonRef, type PersonRow } from "./people-model";
+export { lastName, searchPeople, type PersonRef, type PersonRow } from "./people-model";
 
 // Read models for the SapienOs UI: the Home feed, People, Search, a person's page and the
 // run panel. Everything is derived from what the sync already records; nothing here calls LinkedIn.
 
-export type FeedFilter = "all" | SignalType | "new" | "founder";
-export const FEED_FILTERS: FeedFilter[] = ["all", "headline", "job", "left", "promo", "new", "founder"];
-
-
-export type FeedItem =
-  | { key: string; kind: "signal"; at: Date; done: boolean; person: PersonRef & { location: string | null }; signal: Signal; founder: boolean }
-  | { key: string; kind: "new"; at: Date; done: boolean; people: PersonRef[] };
-
-
+export { FEED_FILTERS, feedCounts, filterFeed, type FeedFilter, type FeedItem, type NavCounts } from "./feed-model";
 
 // Cached per request: the nav, the page and the run panel all read the same feed.
 export const loadFeed = cache((userId: string): Promise<FeedItem[]> => memo(`feed:${userId}`, () => loadFeedUncached(userId)));
@@ -40,7 +33,7 @@ async function loadFeedUncached(userId: string): Promise<FeedItem[]> {
       group by c.contact_id, date_trunc('minute', c.created_at), p.display_name, p.avatar_id, p.location`,
     [userId, String(settings().FEED_DAYS)],
   );
-  const fresh = await d.query<{ day: string; at: Date; people: PersonRef[] }>(
+  const fresh = await d.query<NewConnectionsDay>(
     `select to_char(e.connected_at, 'YYYY-MM-DD') as day, max(e.connected_at) as at,
             json_agg(json_build_object('id', cl.contact_id, 'name', coalesce(p.display_name, l.match_key), 'avatarId', p.avatar_id)
                      order by e.connected_at desc) as people
@@ -57,23 +50,7 @@ async function loadFeedUncached(userId: string): Promise<FeedItem[]> {
     (await d.query<{ key: string }>("select key from feed_item_state where user_id = $1", [userId])).map((r) => r.key),
   );
 
-  const items: FeedItem[] = signalsFrom(batches).map((i) => ({ ...i, kind: "signal" as const, done: doneKeys.has(i.key) }));
-  for (const f of fresh) {
-    const key = `n:${f.day}`;
-    items.push({ key, kind: "new", at: new Date(f.at), done: doneKeys.has(key), people: f.people });
-  }
-  return items.sort((a, b) => b.at.getTime() - a.at.getTime());
-}
-
-export function filterFeed(items: FeedItem[], f: FeedFilter): FeedItem[] {
-  if (f === "all") return items;
-  if (f === "new") return items.filter((i) => i.kind === "new");
-  if (f === "founder") return items.filter((i) => i.kind === "signal" && i.founder);
-  return items.filter((i) => i.kind === "signal" && i.signal.type === f);
-}
-
-export function feedCounts(items: FeedItem[]): Record<FeedFilter, number> {
-  return Object.fromEntries(FEED_FILTERS.map((f) => [f, filterFeed(items, f).length])) as Record<FeedFilter, number>;
+  return buildFeed(batches, fresh, doneKeys);
 }
 
 // ───────────── people & search ─────────────
@@ -85,11 +62,6 @@ export const loadPeople = cache((userId: string): Promise<PersonRow[]> => memo(`
 
 // Just the sidebar's numbers (people, starred, founder watch), without the full list: the list carries every
 // contact's work history and skills (megabytes), which every page used to load only to count it.
-export interface NavCounts {
-  people: number;
-  starred: number;
-  founders: number;
-}
 export const loadNavCounts = cache((userId: string): Promise<NavCounts> =>
   memo(`nav:${userId}`, async () => {
     const d = await db();
@@ -102,13 +74,7 @@ export const loadNavCounts = cache((userId: string): Promise<NavCounts> =>
       ),
       loadFeed(userId),
     ]);
-    // Same rule as the people list: a founder signal in the feed, or a headline that says so.
-    const founderSignal = new Set(feed.filter((i) => i.kind === "signal" && i.founder).map((i) => (i.kind === "signal" ? i.person.id : "")));
-    return {
-      people: rows.length,
-      starred: rows.filter((r) => r.starred).length,
-      founders: rows.filter((r) => founderSignal.has(r.id) || looksLikeFounder(r.headline)).length,
-    };
+    return navCounts(rows, feed);
   }),
 );
 
@@ -147,29 +113,6 @@ export function peopleTab(rows: PersonRow[], tab: PeopleTab) {
   if (tab === "founder") return rows.filter((r) => r.founder);
   if (tab === "starred") return rows.filter((r) => r.starred);
   return rows;
-}
-
-// Same query language as the design's search tips: plain words, [a b] for either, -word to exclude,
-// and keywords founder / left / headline / notes / starred.
-export function searchPeople(rows: PersonRow[], q: string): PersonRow[] {
-  const tokens = q.toLowerCase().match(/\[[^\]]*\]|-?"[^"]*"|\S+/g) ?? [];
-  if (!tokens.length) return [];
-  return rows.filter((p) =>
-    tokens.every((t) => {
-      if (t.startsWith("[")) return t.slice(1, -1).split(/\s+/).filter(Boolean).some((o) => p.hay.includes(o));
-      const neg = t.startsWith("-");
-      const w = (neg ? t.slice(1) : t).replace(/"/g, "");
-      if (!w) return true;
-      const hit =
-        w === "founder" ? p.founder
-        : w === "left" ? p.signalTypes.includes("left")
-        : w === "headline" ? p.signalTypes.includes("headline")
-        : w === "notes" ? p.hasNotes
-        : w === "starred" ? p.starred
-        : p.hay.includes(w);
-      return neg ? !hit : hit;
-    }),
-  );
 }
 
 // ───────────── one person ─────────────
@@ -437,12 +380,8 @@ async function loadRunPanelUncached(userId: string): Promise<RunPanel> {
 
 // ───────────── notes ─────────────
 
-export interface NoteRow {
-  id: string;
-  body: string;
-  createdAt: Date;
-  person: PersonRef;
-}
+export type { NoteRow } from "./people-model";
+import type { NoteRow } from "./people-model";
 
 export async function loadNotes(userId: string): Promise<NoteRow[]> {
   const d = await db();

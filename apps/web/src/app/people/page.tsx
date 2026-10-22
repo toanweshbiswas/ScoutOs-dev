@@ -6,10 +6,6 @@ import { BulkBar, DuplicateActions, SortMenu, WorldMap, type MapPoint } from "@/
 import { AddContactForm } from "@/components/forms";
 import { PersonRowView, SORTS, parseSort, sortPeople } from "@/components/people";
 import { Shell } from "@/components/shell";
-import { LocalPeopleList } from "@/components/local-people";
-import { LocalPersonPanel } from "@/components/local-person";
-import { localPersonOpts, readsLocally } from "@/lib/mac-app";
-import { settings } from "@/lib/settings";
 import { PersonPanel } from "@/components/person-panel";
 import { withSel } from "@/lib/urls";
 import { Avatar, Icon, agoText } from "@/components/ui";
@@ -37,11 +33,8 @@ export default async function People({
   if (sp.tab === "starred" || sp.tab === "founder") redirect(`/groups/${sp.tab}`);
   const { userId } = await currentUser();
   const tab: Tab = (TABS.map(([k]) => k) as string[]).includes(sp.tab ?? "") ? (sp.tab as Tab) : "all";
-  // In the Mac app the list is built from the on-device copy (components/local-people.tsx), so the server skips
-  // the heaviest query; ?source=server is the way back if that copy can't be used.
-  const localList = tab === "all" && (await readsLocally(sp.source));
-  const [all, groups] = await Promise.all([localList ? Promise.resolve([] as PersonRow[]) : loadPeople(userId), loadGroups(userId)]);
-  const dups = !localList && (tab === "duplicates" || tab === "all") ? await findDuplicates(userId, all) : [];
+  const [all, groups] = await Promise.all([loadPeople(userId), loadGroups(userId)]);
+  const dups = tab === "duplicates" || tab === "all" ? await findDuplicates(userId, all) : [];
   const tabHref = (k: Tab) => (k === "all" ? "/people" : `/people?tab=${k}`);
 
   const header = (right?: React.ReactNode) => (
@@ -149,28 +142,6 @@ export default async function People({
   }
 
   const sort = parseSort(sp.sort);
-  if (localList) {
-    return (
-      <Shell section="people" panel={<LocalPersonPanel id={sp.sel} mode="preview" opts={localPersonOpts()} />}>
-        {header(
-          <>
-            <SortMenu current={sort} options={SORTS} hrefFor={Object.fromEntries(SORTS.map(([k]) => [k, k === "last" ? "/people" : `/people?sort=${k}`]))} />
-            <Link className="ib" href="/people?add=1" title="Add a person (P)" aria-label="Add a person">
-              {Icon.plus()}
-            </Link>
-          </>,
-        )}
-        <BulkBar groups={groups.map((g) => ({ id: g.id, name: g.name }))} />
-        {sp.add && (
-          <div className="addbar">
-            <AddContactForm action={addContact} />
-          </div>
-        )}
-        <LocalPeopleList sort={sort} sortParam={sp.sort} limit={sp.limit} sel={sp.sel} page={PAGE} feedDays={settings().FEED_DAYS} />
-        <div style={{ height: 40 }} aria-hidden />
-      </Shell>
-    );
-  }
   const list = sortPeople(all, sort);
   const limit = Math.max(PAGE, Math.min(list.length, Number(sp.limit) || PAGE));
   const shown = list.slice(0, limit);

@@ -51,7 +51,7 @@ const PEOPLE_SQL = `
    where c.archived_at is null and c.merged_into_id is null`;
 
 // One refresh of one person writes all its changes in the same minute: one feed card (as on the server).
-const BATCHES_SQL = `
+export const BATCHES_SQL = `
   select c.contact_id, max(c.created_at) as at, p.display_name as name, p.avatar_id, p.location,
          json_group_array(json_object('field_name', c.field_name, 'kind', c.kind,
                                       'old_value', json(c.old_value), 'new_value', json(c.new_value))) as rows
@@ -61,7 +61,7 @@ const BATCHES_SQL = `
    where julianday(c.created_at) > julianday('now', ?)
    group by c.contact_id, substr(c.created_at, 1, 16), p.display_name, p.avatar_id, p.location`;
 
-const json = <T>(v: unknown): T | null => {
+export const json = <T>(v: unknown): T | null => {
   if (v === null || v === undefined) return null;
   if (typeof v !== "string") return v as T;
   try {

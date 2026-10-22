@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState, useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter } from "./nav";
 import type { FormState } from "@/app/actions";
 
 type Action = (state: FormState, form: FormData) => Promise<FormState>;

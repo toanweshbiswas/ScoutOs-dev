@@ -1,7 +1,8 @@
 "use client";
 
-import Link, { useLinkStatus } from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useLinkStatus } from "next/link";
+import Link, { useRouter } from "./nav";
+import { useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState, useSyncExternalStore, useTransition } from "react";
 import { keepInTouch, markDone, pauseFetching, remindIn, retryLinkedInNow, saveNote, starPerson, switchLinkedIn, syncNow } from "@/app/actions";
 import { Icon } from "./ui";
@@ -130,6 +131,24 @@ export function NavSearch() {
         }}
       />
     </label>
+  );
+}
+
+// The search box on the Search page: Enter searches without reloading the page.
+export function SearchForm({ q }: { q: string }) {
+  const router = useRouter();
+  return (
+    <form
+      className="search mq"
+      action="/search"
+      onSubmit={(e) => {
+        e.preventDefault();
+        const v = String(new FormData(e.currentTarget).get("q") ?? "").trim();
+        router.push(v ? `/search?q=${encodeURIComponent(v)}` : "/search");
+      }}
+    >
+      <input name="q" type="text" placeholder="Type to search…" autoComplete="off" aria-label="Search people" defaultValue={q} key={q} />
+    </form>
   );
 }
 

@@ -1,9 +1,8 @@
 "use client";
 
-import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
-import { useLocalData } from "./local-data";
+import Link, { useRouter } from "./nav";
+import { useEffect } from "react";
+import { useLocal, useLocalFailed } from "./mac/use-local";
 import { EmptyPanel, PersonMain, PersonPanelView } from "./person-view";
 import { loadPersonLocal, PERSON_TABLES, type LocalPerson } from "@/lib/local/person";
 import type { RecheckRules } from "@/lib/person-model";
@@ -17,29 +16,9 @@ export interface PersonOpts {
 }
 
 function useLocalPerson(id: string | null | undefined, opts: PersonOpts): { data: LocalPerson | null; failed: boolean } {
-  const local = useLocalData();
-  const [data, setData] = useState<LocalPerson | null>(null);
-  const ready = Boolean(local?.db) && Boolean(local?.hasCopy);
-  const key = JSON.stringify(opts);
-  useEffect(() => {
-    setData(null);
-    if (!id || !local?.db || !ready) return;
-    const db = local.db;
-    let alive = true;
-    const load = () =>
-      loadPersonLocal(db, id, opts)
-        .then((d) => alive && setData(d))
-        .catch((e) => console.warn("[local person]", e instanceof Error ? e.message : e));
-    void load();
-    const stop = db.onChange({ onChange: () => void load() }, { tables: PERSON_TABLES, throttleMs: 500 });
-    return () => {
-      alive = false;
-      stop();
-    };
-    // opts is compared by value (key)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [id, local?.db, ready, key]);
-  return { data, failed: !local || local.status === "error" };
+  const failed = useLocalFailed();
+  const data = useLocal(id ? `person:${id}:${JSON.stringify(opts)}` : null, (db) => loadPersonLocal(db, id!, opts), PERSON_TABLES);
+  return { data: data ?? null, failed };
 }
 
 export function LocalPersonPanel({ id, mode, opts }: { id: string | null | undefined; mode: "preview" | "side"; opts: PersonOpts }) {

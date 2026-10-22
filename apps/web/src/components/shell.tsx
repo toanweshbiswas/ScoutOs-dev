@@ -1,26 +1,20 @@
-import Link from "next/link";
+import Link from "./nav";
 import { fmtDate, fmtTime, fmtWhen, startOfDay, userTimeZone } from "@/lib/time";
-import { Suspense } from "react";
-import { newGroup } from "@/app/actions";
 import { currentUser } from "@/lib/auth";
-import { GROUP_COLORS, loadActivity, loadGroups, loadPrefs } from "@/lib/crm";
+import { loadActivity, loadGroups, loadPrefs } from "@/lib/crm";
 import { db, one } from "@/lib/db";
 import { loadFeed, loadNavCounts, loadRunPanel } from "@/lib/feed";
-import { CollapseButton, NavLink, NavSearch, RestoreCollapsed, RunControls, Toaster } from "./client";
-import { AccountMenu, CreateMenu, Shortcuts, WorkspaceMenu } from "./crm-client";
+import { RunControls } from "./client";
 import { isAdminEmail } from "@/lib/admin";
-import { LinkedInSignInBanner } from "./forms";
-import { LocalDataStatus } from "./local-data";
-import { ACCOUNT_STATE, AppMark, Avatar, Icon, ago, agoText, bucket } from "./ui";
+import { Avatar, ago, agoText } from "./ui";
 import { SIGNAL_LABEL } from "@mesh/core";
 
-export type Section = "home" | "people" | "notes" | "runs" | "search" | "ask" | "group" | "settings";
+import { ShellView, type Section, type ShellData } from "./shell-view";
+import { runStatus } from "@/lib/feed-model";
+import { RunStripView } from "./home-view";
+export type { Section };
 
-const VERSION = "0.4.0";
-
-// Mesh's three columns: a 248px nav · the main column · a right panel that shows whatever is selected
-// (a person preview, or a person's sources on their own page), with the account menu in its corner.
-// Under 1100px the panel hides; under 700px the nav becomes a bottom tab bar.
+// The app's frame on the server: loads the sidebar's data and draws it with ShellView (shared with the Mac app).
 export async function Shell({
   section,
   group,
@@ -45,152 +39,30 @@ export async function Shell({
     loadPrefs(userId),
     loadActivity(userId),
   ]);
-  const open = feed.filter((i) => !i.done).length;
-  const { starred, founders } = counts;
-  const first = run.linkedin.name?.split(" ")[0];
-  const workspace = first ? `${first}'s Workspace` : (me?.email ?? "My workspace");
-  const unread = activity.filter((a) => Date.now() - a.at.getTime() < 2 * 86_400_000).length;
-
+  const data: ShellData = {
+    email: me?.email ?? null,
+    admin: isAdminEmail(me?.email),
+    feedOpen: feed.filter((i) => !i.done).length,
+    counts,
+    notes: notes?.n ?? 0,
+    groups,
+    prefs,
+    linkedin: { name: run.linkedin.name, handle: run.linkedin.handle, state: run.linkedin.state },
+    activity,
+  };
   return (
-    <>
-      <div className="app" id="app">
-        <RestoreCollapsed />
-        <Shortcuts />
-        <nav aria-label="Workspace">
-          <div className="nav-top">
-            <CollapseButton />
-          </div>
-          <WorkspaceMenu workspace={workspace} email={me?.email ?? null} admin={isAdminEmail(me?.email)} />
-          <Suspense>
-            <NavSearch />
-          </Suspense>
-          <div className="nlist">
-            <NavLink href="/" current={section === "home"}>
-              {Icon.home()}Home{open > 0 && <span className="dot" />}
-            </NavLink>
-            <NavLink href="/people" current={section === "people" && !group}>
-              {Icon.people()}People<span className="ct">{counts.people.toLocaleString()}</span>
-            </NavLink>
-            {prefs.showNotes && (
-              <NavLink href="/notes" current={section === "notes"}>
-                {Icon.notes()}Notes{notes?.n ? <span className="ct">{notes.n}</span> : null}
-              </NavLink>
-            )}
-          </div>
-          <div className="ghead">
-            <span className="cap">Groups</span>
-            <form action={newGroup}>
-              <button className="ib" title="New group" aria-label="New group">
-                {Icon.plus(14)}
-              </button>
-            </form>
-          </div>
-          <div className="nlist">
-            <NavLink href="/groups/starred" current={group === "starred"}>
-              <span style={{ color: "var(--fg)" }}>{Icon.starFill()}</span>Starred<span className="ct">{starred}</span>
-            </NavLink>
-            {prefs.showFounderWatch && (
-              <NavLink href="/groups/founder" current={group === "founder"}>
-                <span style={{ color: "var(--tag-fg)" }}>{Icon.flame()}</span>Founder watch<span className="ct">{founders}</span>
-              </NavLink>
-            )}
-            {groups.map((g) => (
-              <NavLink key={g.id} href={`/groups/${g.id}`} current={group === g.id}>
-                <span className="gdot" style={{ background: GROUP_COLORS[g.color] }} />
-                <span className="gn">{g.name}</span>
-                <span className="ct">{g.members || ""}</span>
-              </NavLink>
-            ))}
-          </div>
-          <div className="ghead">
-            <span className="cap">Connected accounts</span>
-          </div>
-          <div className="nlist">
-            <Link
-              className="nitem acct"
-              href="/settings?s=integrations"
-              title={`LinkedIn · ${run.linkedin.name ?? "not linked"}${run.linkedin.handle ? ` (@${run.linkedin.handle})` : ""} · ${ACCOUNT_STATE[run.linkedin.state].label}`}
-            >
-              <AppMark app="linkedin" />
-              <span style={{ minWidth: 0, display: "grid" }}>
-                <span className="acct-name">{run.linkedin.name ?? "LinkedIn"}</span>
-                <span className="acct-sub">{run.linkedin.handle ? `@${run.linkedin.handle}` : ACCOUNT_STATE[run.linkedin.state].label}</span>
-              </span>
-              <span className={`sdot ${ACCOUNT_STATE[run.linkedin.state].tone}`} aria-label={ACCOUNT_STATE[run.linkedin.state].label} />
-            </Link>
-          </div>
-          <div className="nav-spacer" />
-          <LocalDataStatus />
-          <div className="nav-foot">
-            <CreateMenu />
-            <Link href="/ask" className={`settings${section === "ask" ? " on" : ""}`} title="Ask about your network (G then A)" aria-label="Ask">
-              {Icon.spark(19)}
-            </Link>
-          </div>
-        </nav>
-        <main id="main">
-          <LinkedInSignInBanner state={run.linkedin.state} />
-          {children}
-        </main>
-        <aside aria-label="Details">
-          <AccountMenu
-            initial={(run.linkedin.name ?? me?.email ?? "?").trim()[0]?.toUpperCase() ?? "?"}
-            unread={unread}
-            version={VERSION}
-            activity={activity.map((a) => ({ key: a.key, at: `${ago(a.at)} ago`, text: a.text, via: a.via, group: bucket(a.at) }))}
-          />
-          {panel ?? <div className="pp-empty" />}
-        </aside>
-      </div>
-      <div className="tabbar" role="navigation" aria-label="Sections">
-        {(
-          [
-            ["/", "home", "Home", Icon.home()],
-            ["/people", "people", "People", Icon.people()],
-            ["/ask", "ask", "Ask", Icon.spark(17)],
-            ["/search", "search", "Search", Icon.search()],
-          ] as const
-        ).map(([href, key, label, icon]) => (
-          <Link key={key} href={href} aria-current={section === key ? "page" : "false"}>
-            {icon}
-            {label}
-          </Link>
-        ))}
-      </div>
-      <Toaster />
-    </>
+    <ShellView section={section} group={group} panel={panel} data={data}>
+      {children}
+    </ShellView>
   );
 }
 
 // ───────────── today's run ─────────────
 
-function runStatus(run: Awaited<ReturnType<typeof loadRunPanel>>): { text: string; paused: boolean } {
-  if (run.userPaused) return { text: "Paused until you resume", paused: true };
-  if (run.status === "needs_auth") return { text: "Signed out of LinkedIn: sign in again in the app", paused: true };
-  if (run.pausedUntil) return { text: `LinkedIn asked us to slow down · resumes ${fmtWhen(run.pausedUntil, run.timeZone)}`, paused: true };
-  if (run.status === "disconnected") return { text: "LinkedIn not connected: see Connect LinkedIn above", paused: true };
-  if (run.syncing) return { text: `Importing connections · ${run.connectionsSynced}${run.connectionsTotal ? ` of ${run.connectionsTotal}` : ""}`, paused: false };
-  if (run.fetchedToday >= run.dailyCap) return { text: "Daily limit reached · continues tomorrow", paused: true };
-  if (run.queued > 0) return { text: `Fetching full profiles · ${run.pace} · ${run.queued} waiting`, paused: false };
-  return { text: "Up to date", paused: false };
-}
-
 export async function RunStrip() {
   const { userId } = await currentUser();
   const run = await loadRunPanel(userId);
-  const st = runStatus(run);
-  return (
-    <div className="runstrip">
-      <div className="big" style={{ margin: 0 }}>
-        <b style={{ fontSize: 20 }}>{run.fetchedToday}</b>
-        <span>/ {run.dailyCap} today</span>
-      </div>
-      <div className={`status ${st.paused ? "paused" : ""}`} style={{ margin: 0 }}>
-        <span className="pulse" />
-        {st.text}
-      </div>
-    </div>
-  );
+  return <RunStripView run={run} />;
 }
 
 const days = (n: number) => (n === 1 ? "1 day" : `${n.toLocaleString()} days`);

@@ -1,11 +1,12 @@
-import Link from "next/link";
+import Link from "./nav";
 import { ClampBody, RowActions, RowLink } from "./client";
 import { ReconnectDone } from "./crm-client";
 import { Avatar, FounderTag, SignalBody, ago, bucket, firstName, signalMeta } from "./ui";
-import type { FeedItem, PersonRef } from "@/lib/feed";
+import type { FeedItem } from "@/lib/feed-model";
+import type { PersonRef } from "@/lib/people-model";
 
-// A "reflect on your relationship with…" card: people whose reconnect rhythm has come due.
-export type ReconnectItem = { key: string; kind: "reconnect"; at: Date; done: boolean; people: (PersonRef & { everyDays: number })[] };
+import type { ReconnectItem } from "@/lib/feed-model";
+export type { ReconnectItem };
 export type ListItem = FeedItem | ReconnectItem;
 
 export const itemPerson = (i: ListItem) => (i.kind === "signal" ? i.person.id : i.kind === "reconnect" ? i.key : i.people[0]?.id);

@@ -639,5 +639,5 @@ nav.adm-tabs{display:flex;flex-direction:row;gap:4px;border-right:0;border-botto
 .local-status{display:flex;align-items:center;gap:8px;margin:auto 16px 8px 20px;font-size:11px;line-height:15px;color:var(--fg-3)}
 .local-status i{width:6px;height:6px;border-radius:50%;flex:none;background:var(--fg-3)}
 .local-status.synced i{background:var(--ok)}
-.local-status.syncing i{background:var(--accent);animation:p 1.8s infinite}
+.local-status.syncing i,.local-status.connecting i{background:var(--accent);animation:p 1.8s infinite}
 .local-status.offline i,.local-status.error i{background:var(--tag-fg)}

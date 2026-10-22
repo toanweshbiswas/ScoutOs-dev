@@ -25,18 +25,22 @@ async function openLocal(userId: string): Promise<PowerSyncDatabase> {
     sync: { worker: WORKER },
   });
   await db.init();
-  await db.connect({
-    // A short-lived token for this user from our server; PowerSync asks again before it runs out.
-    async fetchCredentials() {
-      const r = await fetch("/api/powersync/token", { cache: "no-store", credentials: "same-origin" });
-      if (r.status === 401) return null; // signed out: stop syncing
-      if (!r.ok) throw new Error(`token ${r.status}`);
-      const { token, endpoint } = (await r.json()) as { token: string; endpoint: string };
-      return { endpoint, token };
-    },
-    // Edits made on this device are sent to the server in stage 3; until then nothing is written locally.
-    async uploadData() {},
-  });
+  // Readable as soon as it's open: connecting waits for the network, which may not be there (offline). It keeps
+  // trying in the background and the status line says how it's going.
+  void db
+    .connect({
+      // A short-lived token for this user from our server; PowerSync asks again before it runs out.
+      async fetchCredentials() {
+        const r = await fetch("/api/powersync/token", { cache: "no-store", credentials: "same-origin", signal: AbortSignal.timeout(15_000) });
+        if (r.status === 401) return null; // signed out: stop syncing
+        if (!r.ok) throw new Error(`token ${r.status}`);
+        const { token, endpoint } = (await r.json()) as { token: string; endpoint: string };
+        return { endpoint, token };
+      },
+      // Edits made on this device are sent to the server in stage 3; until then nothing is written locally.
+      async uploadData() {},
+    })
+    .catch((e) => console.warn("[local data] couldn't connect:", e instanceof Error ? e.message : e));
   return db;
 }
 
@@ -53,7 +57,7 @@ function localDatabase(userId: string): Promise<PowerSyncDatabase> {
 }
 
 export interface LocalState {
-  status: "starting" | "syncing" | "synced" | "offline" | "error";
+  status: "starting" | "connecting" | "syncing" | "synced" | "offline" | "error";
   // A complete copy is on this device (from this or an earlier session), so screens can read it even while it
   // checks for newer changes.
   hasCopy: boolean;
@@ -70,6 +74,7 @@ function describe(s: SyncStatus): Omit<LocalState, "db"> {
   const p = s.downloadProgress && s.downloadProgress.totalOperations > 0 ? s.downloadProgress : null;
   if (s.downloadError && !s.connected) return { ...base, status: s.hasSynced ? "offline" : "error" };
   if (!s.connected && !s.connecting) return { ...base, status: s.hasSynced ? "offline" : "starting" };
+  if (!s.connected) return { ...base, status: s.hasSynced ? "connecting" : "starting" };
   if (!s.hasSynced || (p && p.downloadedFraction < 1)) return { ...base, status: "syncing", progress: p ? p.downloadedFraction : null };
   return { ...base, status: "synced" };
 }
@@ -111,6 +116,8 @@ export function LocalDataStatus() {
         ? "Saved on this Mac · live"
         : s.status === "offline"
           ? "Offline · using the copy on this Mac"
+          : s.status === "connecting"
+            ? "Connecting… · using the copy on this Mac"
           : s.status === "error"
             ? "Couldn't save a copy on this Mac"
             : "Preparing the copy on this Mac…";
@@ -131,6 +138,9 @@ export function LocalDataSignedOut() {
       if (open) await open.db.then((db) => db.disconnectAndClear().then(() => db.close())).catch(() => {});
       const all = (await indexedDB.databases?.().catch(() => [])) ?? [];
       for (const d of all) if (d.name?.startsWith(DB_PREFIX)) indexedDB.deleteDatabase(d.name);
+      // The Mac app's offline page and code (public/sw.js).
+      for (const k of (await caches?.keys().catch(() => [])) ?? []) if (k.startsWith("sapienos-")) await caches.delete(k);
+      for (const r of (await navigator.serviceWorker?.getRegistrations().catch(() => [])) ?? []) await r.unregister();
     })();
   }, []);
   return null;

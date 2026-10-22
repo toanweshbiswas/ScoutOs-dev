@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "./nav";
 import type { FieldName } from "@mesh/core";
 import { SIGNAL_LABEL } from "@mesh/core";
 import { refreshContact, removeNote, saveOverride } from "@/app/actions";
