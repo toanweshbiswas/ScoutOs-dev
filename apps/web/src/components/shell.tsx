@@ -5,7 +5,7 @@ import { newGroup } from "@/app/actions";
 import { currentUser } from "@/lib/auth";
 import { GROUP_COLORS, loadActivity, loadGroups, loadPrefs } from "@/lib/crm";
 import { db, one } from "@/lib/db";
-import { loadFeed, loadPeople, loadRunPanel } from "@/lib/feed";
+import { loadFeed, loadNavCounts, loadRunPanel } from "@/lib/feed";
 import { CollapseButton, NavLink, NavSearch, RestoreCollapsed, RunControls, Toaster } from "./client";
 import { AccountMenu, CreateMenu, Shortcuts, WorkspaceMenu } from "./crm-client";
 import { isAdminEmail } from "@/lib/admin";
@@ -34,8 +34,8 @@ export async function Shell({
   const { userId } = await currentUser();
   await userTimeZone(userId); // saves the browser's time zone if it changed, before the panels below use it
   const d = await db();
-  const [people, feed, run, me, notes, groups, prefs, activity] = await Promise.all([
-    loadPeople(userId),
+  const [counts, feed, run, me, notes, groups, prefs, activity] = await Promise.all([
+    loadNavCounts(userId),
     loadFeed(userId),
     loadRunPanel(userId),
     one<{ email: string | null }>(d, "select email from auth.users where id = $1", [userId]),
@@ -45,8 +45,7 @@ export async function Shell({
     loadActivity(userId),
   ]);
   const open = feed.filter((i) => !i.done).length;
-  const starred = people.filter((p) => p.starred).length;
-  const founders = people.filter((p) => p.founder).length;
+  const { starred, founders } = counts;
   const first = run.linkedin.name?.split(" ")[0];
   const workspace = first ? `${first}'s Workspace` : (me?.email ?? "My workspace");
   const unread = activity.filter((a) => Date.now() - a.at.getTime() < 2 * 86_400_000).length;
@@ -69,7 +68,7 @@ export async function Shell({
               {Icon.home()}Home{open > 0 && <span className="dot" />}
             </NavLink>
             <NavLink href="/people" current={section === "people" && !group}>
-              {Icon.people()}People<span className="ct">{people.length.toLocaleString()}</span>
+              {Icon.people()}People<span className="ct">{counts.people.toLocaleString()}</span>
             </NavLink>
             {prefs.showNotes && (
               <NavLink href="/notes" current={section === "notes"}>
@@ -196,8 +195,8 @@ const days = (n: number) => (n === 1 ? "1 day" : `${n.toLocaleString()} days`);
 
 export async function RunPanelView({ full }: { full?: boolean }) {
   const { userId } = await currentUser();
-  const [run, people] = await Promise.all([loadRunPanel(userId), loadPeople(userId)]);
-  const headlineFounders = people.filter((p) => p.founder).length;
+  const [run, counts] = await Promise.all([loadRunPanel(userId), loadNavCounts(userId)]);
+  const headlineFounders = counts.founders;
   const donePct = run.profilesTotal ? Math.floor((run.profilesDone / run.profilesTotal) * 1000) / 10 : 0;
   const faster = [100, 150, 300].filter((n) => n > run.dailyCap && n <= run.maxDailyCap);
   const remaining = run.profilesTotal - run.profilesDone;

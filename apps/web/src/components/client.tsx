@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link, { useLinkStatus } from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState, useSyncExternalStore, useTransition } from "react";
 import { keepInTouch, markDone, pauseFetching, remindIn, retryLinkedInNow, saveNote, starPerson, switchLinkedIn, syncNow } from "@/app/actions";
@@ -491,12 +491,25 @@ export function RunControls({ paused, linkedInPaused }: { paused: boolean; linke
   );
 }
 
+// The clicked item lights up at once and a bar runs along the top while the page loads, so a click on a
+// slow connection never looks ignored.
 export function NavLink({ href, current, children }: { href: string; current: boolean; children: React.ReactNode }) {
   return (
     <Link className="nitem" href={href} aria-current={current ? "page" : "false"}>
+      <NavPending />
       {children}
     </Link>
   );
+}
+
+function NavPending() {
+  const { pending } = useLinkStatus();
+  return pending ? (
+    <>
+      <span className="nav-pending" aria-hidden="true" />
+      <span className="nav-progress" role="progressbar" aria-label="Loading" />
+    </>
+  ) : null;
 }
 
 // Unbinds the LinkedIn account and removes what it imported, after an explicit confirmation.

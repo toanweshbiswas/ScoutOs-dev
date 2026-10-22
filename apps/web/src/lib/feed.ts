@@ -130,6 +130,35 @@ export type PeopleTab = "all" | "founder" | "starred";
 
 export const loadPeople = cache((userId: string): Promise<PersonRow[]> => memo(`people:${userId}`, () => loadPeopleUncached(userId)));
 
+// Just the sidebar's numbers (people, starred, founder watch), without the full list: the list carries every
+// contact's work history and skills (megabytes), which every page used to load only to count it.
+export interface NavCounts {
+  people: number;
+  starred: number;
+  founders: number;
+}
+export const loadNavCounts = cache((userId: string): Promise<NavCounts> =>
+  memo(`nav:${userId}`, async () => {
+    const d = await db();
+    const [rows, feed] = await Promise.all([
+      d.query<{ id: string; headline: string | null; starred: boolean }>(
+        `select c.id, p.headline, c.starred_at is not null as starred
+           from contacts c left join contact_profiles p on p.contact_id = c.id
+          where c.user_id = $1 and c.archived_at is null and c.merged_into_id is null`,
+        [userId],
+      ),
+      loadFeed(userId),
+    ]);
+    // Same rule as the people list: a founder signal in the feed, or a headline that says so.
+    const founderSignal = new Set(feed.filter((i) => i.kind === "signal" && i.founder).map((i) => (i.kind === "signal" ? i.person.id : "")));
+    return {
+      people: rows.length,
+      starred: rows.filter((r) => r.starred).length,
+      founders: rows.filter((r) => founderSignal.has(r.id) || looksLikeFounder(r.headline)).length,
+    };
+  }),
+);
+
 async function loadPeopleUncached(userId: string): Promise<PersonRow[]> {
   const d = await db();
   const [rows, feed] = await Promise.all([

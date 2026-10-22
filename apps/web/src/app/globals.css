@@ -629,3 +629,9 @@ nav.adm-tabs{display:flex;flex-direction:row;gap:4px;border-right:0;border-botto
 .adm-issue{font-size:12px;line-height:17px;margin-top:4px;padding:3px 8px;border-radius:6px;width:fit-content;max-width:100%}
 .adm-issue.bad{background:rgba(229,83,75,.14);color:#e5534b}
 .adm-issue.warn{background:var(--tag-bg);color:var(--tag-fg)}
+/* sidebar navigation in progress (NavLink) */
+.nitem{position:relative;isolation:isolate}
+.nav-pending{position:absolute;inset:0;border-radius:6px;background:var(--nav-hover);box-shadow:inset 2px 0 0 var(--accent);pointer-events:none;z-index:-1}
+.nav-progress{position:fixed;top:0;left:0;height:2px;width:100%;z-index:100;background:linear-gradient(90deg,transparent,var(--accent),transparent);background-size:40% 100%;background-repeat:no-repeat;animation:navprog 1.1s ease-in-out infinite;pointer-events:none}
+@keyframes navprog{0%{background-position:-40% 0}100%{background-position:140% 0}}
+@media (prefers-reduced-motion:reduce){.nav-progress{animation:none;background:var(--accent);opacity:.6}}
