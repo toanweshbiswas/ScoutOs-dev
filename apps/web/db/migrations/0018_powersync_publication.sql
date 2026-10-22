@@ -1,6 +1,6 @@
 -- PowerSync (offline-first sync, see docs/powersync.md) streams changes from these tables through logical
 -- replication. A publication only names the tables; nothing is sent until PowerSync connects. Which rows each
--- user gets is decided by the sync rules (powersync/sync-rules.yaml): only their own. Server-only tables
+-- user gets is decided by the sync rules (powersync/sync-streams.yaml): only their own. Server-only tables
 -- (sessions, device tokens, sign-in codes, admin data, pending photos) are not published.
 do $$
 begin

@@ -22,13 +22,21 @@ sync engine between it and each device's local SQLite database.
 |---|---|
 | Logical replication | Already on in Supabase (`wal_level = logical`) |
 | Publication `powersync` (26 user tables; server-only tables excluded) | `apps/web/db/migrations/0018_powersync_publication.sql` |
-| Sync rules: each user gets only their own rows, one bucket per user | `apps/web/powersync/sync-rules.yaml` |
+| Sync Streams: each user gets only their own rows (one auto-subscribed stream) | `apps/web/powersync/sync-streams.yaml` |
 | Token for a signed-in user (browser cookie, or Mac app device token) | `GET /api/powersync/token` |
 | Public key PowerSync uses to check those tokens | `GET /api/powersync/jwks` |
 | Signing key | `POWERSYNC_PRIVATE_KEY` in `apps/web/.env.local` (also needed on Netlify) |
 
 Not synced to devices: sign-in sessions, device tokens, sign-in codes, admin tables (access list, audit,
 suspensions, settings) and the photo queue. Photos themselves stay behind `/api/avatars/<id>`.
+
+## Status (2026-10-22)
+
+Live (Development instance, region IN): `https://6ad9a298c5a992bdd04e16e8.powersync.journeyapps.com`, connected to
+Supabase as `powersync_role` (read-only, the 26 published tables only, password held only by PowerSync), Sync
+Streams from `apps/web/powersync/sync-streams.yaml`, client auth via the JWKS URI and the instance URL as audience.
+Checked end to end: a token from the live site streams the user's full data (40,115 rows) and nobody else's; no
+token or a token signed with another key is refused. `POWERSYNC_URL` is set locally and on Vercel.
 
 ## Setting up PowerSync (needs your account)
 
@@ -44,7 +52,7 @@ suspensions, settings) and the photo queue. Photos themselves stay behind `/api/
 3. **Connect the instance to Supabase:** in the PowerSync dashboard, add a Postgres connection using
    Supabase → Connect → **Direct connection** host (`db.<ref>.supabase.co`, port 5432), database `postgres`,
    user `powersync_role` and the password from step 2. (Replication needs the direct connection, not the pooler.)
-4. **Sync rules:** paste the contents of `apps/web/powersync/sync-rules.yaml` and deploy them.
+4. **Sync Streams:** paste the contents of `apps/web/powersync/sync-streams.yaml` and deploy them.
 5. **Client auth:** choose "Custom auth / JWKS", with
    - JWKS URI: `https://sapienos-ai.netlify.app/api/powersync/jwks`
    - Audience: the instance URL (shown in the dashboard, like `https://xxxx.powersync.journeyapps.com`).

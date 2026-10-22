@@ -4,7 +4,7 @@ import { env } from "./env";
 
 // PowerSync (offline-first sync; docs/powersync.md) accepts a device once it shows a short-lived token signed by
 // this server for the signed-in user. PowerSync checks the signature with the public key from
-// /api/powersync/jwks, and the sync rules (powersync/sync-rules.yaml) give the token's subject only their rows.
+// /api/powersync/jwks, and the sync rules (powersync/sync-streams.yaml) give the token's subject only their rows.
 
 export const powerSyncConfigured = () => Boolean(env().POWERSYNC_URL && env().POWERSYNC_PRIVATE_KEY);
 
