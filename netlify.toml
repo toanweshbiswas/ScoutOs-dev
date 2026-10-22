@@ -1,0 +1,8 @@
+# sapienos-ai.netlify.app is the public address; the app itself runs on Vercel in Singapore, next to the database
+# (docs/hosting.md). Netlify forwards every request there at its edge, so installed Mac apps, shared links and the
+# Google/Supabase sign-in settings keep working unchanged.
+[[redirects]]
+  from = "/*"
+  to = "https://sapien-os-ai.vercel.app/:splat"
+  status = 200
+  force = true
