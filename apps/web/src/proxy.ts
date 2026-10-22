@@ -1,10 +1,12 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { drawsLocally, LOCAL_COOKIE } from "./lib/local-mode";
 import { macRoute } from "./lib/mac-routes";
 
-// In the Mac app's window, once signed in, the screens it draws from its on-device copy are all served by one
-// page (app/mac), so moving between them keeps that page and never waits on the server (components/nav.tsx).
+// Where the screens are drawn from the on-device copy (the Mac app, and a computer's browser once its copy is
+// complete: lib/local-mode.ts), they're all served by one page (app/mac), so moving between them keeps that page
+// and never waits on the server (components/nav.tsx).
 export function proxy(req: NextRequest) {
-  if (!/Electron\//.test(req.headers.get("user-agent") ?? "") || !req.cookies.get("session")) return;
+  if (!req.cookies.get("session") || !drawsLocally(req.headers.get("user-agent") ?? "", req.cookies.get(LOCAL_COOKIE)?.value)) return;
   const u = req.nextUrl;
   if (!macRoute(u.pathname + u.search)) return;
   return NextResponse.rewrite(new URL(`/mac${u.pathname === "/" ? "" : u.pathname}${u.search}`, req.url));

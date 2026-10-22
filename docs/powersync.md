@@ -62,7 +62,13 @@ token or a token signed with another key is refused. `POWERSYNC_URL` is set loca
 
    then redeploy. `/api/powersync/jwks` starts answering and the dashboard shows the connection as healthy.
 
-## In the Mac app (stages 1–3, live)
+## In the Mac app and computers' browsers (stages 1–4, live)
+
+The Mac app always keeps a local copy. A computer's browser saves one in the background and switches to it once it
+is complete (it sets the `local_copy` cookie; `lib/local-mode.ts`); until then it gets the server's pages. Phones
+don't keep a copy. Where shared workers are blocked, the copy opens per tab instead. Everything below applies to
+both; the wording says "this Mac" or "this browser".
+
 
 - **Local copy:** the window keeps the user's data in SQLite (`components/local-data.tsx`), opened at once from
   disk and kept in sync in the background. The sidebar says where it stands (live, connecting, offline, edits
@@ -91,9 +97,7 @@ token or a token signed with another key is refused. `POWERSYNC_URL` is set loca
 
 1. **LinkedIn processing on the Mac:** the sync agent writes parsed connections and profiles into the local
    database too, so they show instantly and upload in batches.
-2. **The website:** the same local database in the browser (PowerSync's web SDK), so the website is instant and
-   works offline as well.
-3. **Production PowerSync instance** before more users join (the current one is a Development instance).
+2. **Production PowerSync instance** before more users join (the current one is a Development instance).
 
 Phase 1 (already live) made the cloud side fast enough on its own: a page of 40 connections saves in about 15
 queries instead of ~1,000, photos follow separately, and the admin panel flags stuck syncs.

@@ -2,6 +2,7 @@
 
 import { createContext, useContext, useEffect, useState } from "react";
 import type { PowerSyncDatabase, SyncStatus } from "@powersync/web";
+import { LOCAL_COOKIE } from "@/lib/local-mode";
 
 // The on-device copy of the signed-in user's data (offline-first, docs/powersync.md). PowerSync keeps it in a
 // SQLite database in this window's storage (inside the Mac app's data folder), downloads the user's rows from
@@ -19,12 +20,25 @@ const g = globalThis as G;
 
 async function openLocal(userId: string): Promise<PowerSyncDatabase> {
   const [{ PowerSyncDatabase }, { LocalSchema }] = await Promise.all([import("@powersync/web"), import("@/lib/local/schema")]);
-  const db = new PowerSyncDatabase({
-    schema: LocalSchema,
-    database: { dbFilename: `${DB_PREFIX}${userId}.db`, worker: WORKER },
-    sync: { worker: WORKER },
+  const open = async (multiTab: boolean) => {
+    const db = new PowerSyncDatabase({
+      schema: LocalSchema,
+      // One copy shared by every tab (a shared worker) where the browser allows it; else one per tab.
+      database: { dbFilename: `${DB_PREFIX}${userId}.db`, worker: WORKER, ...(multiTab ? {} : { enableMultiTabs: false }) },
+      sync: { worker: WORKER },
+    });
+    try {
+      await db.init();
+      return db;
+    } catch (e) {
+      await db.close().catch(() => {});
+      throw e;
+    }
+  };
+  const db = await open(true).catch((e) => {
+    console.warn("[local data] shared copy unavailable, opening one for this tab:", e instanceof Error ? e.message : e);
+    return open(false);
   });
-  await db.init();
   // Readable as soon as it's open: connecting waits for the network, which may not be there (offline). It keeps
   // trying in the background and the status line says how it's going.
   void db
@@ -90,12 +104,13 @@ export interface LocalState {
   lastSyncedAt: Date | null;
   pending: number; // edits made here, not uploaded yet
   userId: string;
+  device: "Mac" | "browser"; // for the words: "Saved on this Mac", "Saved in this browser"
   db: PowerSyncDatabase | null;
 }
 const LocalContext = createContext<LocalState | null>(null);
 export const useLocalData = () => useContext(LocalContext);
 
-function describe(s: SyncStatus): Omit<LocalState, "db" | "pending" | "userId"> {
+function describe(s: SyncStatus): Omit<LocalState, "db" | "pending" | "userId" | "device"> {
   const base = { hasCopy: Boolean(s.hasSynced), lastSyncedAt: s.lastSyncedAt ?? null, progress: null };
   // A "download" with nothing to fetch is just the check after (re)connecting, not progress worth showing.
   const p = s.downloadProgress && s.downloadProgress.totalOperations > 0 ? s.downloadProgress : null;
@@ -106,8 +121,14 @@ function describe(s: SyncStatus): Omit<LocalState, "db" | "pending" | "userId"> 
   return { ...base, status: "synced" };
 }
 
-export function LocalDataProvider({ userId, children }: { userId: string; children: React.ReactNode }) {
-  const [state, setState] = useState<LocalState>({ status: "starting", hasCopy: false, progress: null, lastSyncedAt: null, pending: 0, userId, db: null });
+export function LocalDataProvider({ userId, device, children }: { userId: string; device: "Mac" | "browser"; children: React.ReactNode }) {
+  const [state, setState] = useState<LocalState>({ status: "starting", hasCopy: false, progress: null, lastSyncedAt: null, pending: 0, userId, device, db: null });
+  // A browser draws its screens from the copy once the copy is complete (lib/local-mode.ts); the proxy reads this.
+  useEffect(() => {
+    if (device !== "browser" || state.status === "starting") return;
+    const ready = state.hasCopy && state.status !== "error";
+    document.cookie = `${LOCAL_COOKIE}=${ready ? "1; max-age=31536000" : "; max-age=0"}; path=/; samesite=lax${location.protocol === "https:" ? "; secure" : ""}`;
+  }, [device, state.hasCopy, state.status]);
   useEffect(() => {
     let off: (() => void) | undefined;
     let timer: ReturnType<typeof setInterval> | undefined;
@@ -115,7 +136,7 @@ export function LocalDataProvider({ userId, children }: { userId: string; childr
     localDatabase(userId)
       .then((db) => {
         if (gone) return;
-        const update = (s: SyncStatus) => setState((x) => ({ ...x, ...describe(s), userId, db }));
+        const update = (s: SyncStatus) => setState((x) => ({ ...x, ...describe(s), userId, device, db }));
         update(db.currentStatus);
         off = db.registerListener({ statusChanged: update });
         // How many edits are waiting to upload (shown in the status line).
@@ -136,29 +157,32 @@ export function LocalDataProvider({ userId, children }: { userId: string; childr
       off?.();
       clearInterval(timer);
     };
-  }, [userId]);
+  }, [userId, device]);
   return <LocalContext.Provider value={state}>{children}</LocalContext.Provider>;
 }
 
 // A small line in the sidebar: where the on-device copy stands.
+export const onDevice = (s: Pick<LocalState, "device"> | null) => (s?.device === "browser" ? "in this browser" : "on this Mac");
+export const toDevice = (s: Pick<LocalState, "device"> | null) => (s?.device === "browser" ? "to this browser" : "to this Mac");
+
 export function LocalDataStatus() {
   const s = useLocalData();
   if (!s) return null;
   const edits = `${s.pending} ${s.pending === 1 ? "edit" : "edits"}`;
   const text =
     s.status === "offline" || s.status === "connecting"
-      ? `${s.status === "offline" ? "Offline" : "Connecting…"} · ${s.pending ? `${edits} saved here, uploading when online` : "using the copy on this Mac"}`
+      ? `${s.status === "offline" ? "Offline" : "Connecting…"} · ${s.pending ? `${edits} saved here, uploading when online` : `using the copy ${onDevice(s)}`}`
       : s.status === "syncing"
         ? s.progress !== null
-          ? `Saving to this Mac · ${Math.floor(s.progress * 100)}%`
-          : "Saving to this Mac…"
+          ? `Saving ${toDevice(s)} · ${Math.floor(s.progress * 100)}%`
+          : `Saving ${toDevice(s)}…`
         : s.status === "synced"
           ? s.pending
-            ? `Saved on this Mac · uploading ${edits}`
-            : "Saved on this Mac · live"
+            ? `Saved ${onDevice(s)} · uploading ${edits}`
+            : `Saved ${onDevice(s)} · live`
           : s.status === "error"
-            ? "Couldn't save a copy on this Mac"
-            : "Preparing the copy on this Mac…";
+            ? `Couldn't save a copy ${onDevice(s)}`
+            : `Preparing the copy ${onDevice(s)}…`;
   return (
     <div className={`local-status ${s.status}`} title={s.lastSyncedAt ? `Last synced ${s.lastSyncedAt.toLocaleString()}` : undefined}>
       <i aria-hidden="true" />
@@ -176,7 +200,8 @@ export function LocalDataSignedOut() {
       if (open) await open.db.then((db) => db.disconnectAndClear().then(() => db.close())).catch(() => {});
       const all = (await indexedDB.databases?.().catch(() => [])) ?? [];
       for (const d of all) if (d.name?.startsWith(DB_PREFIX)) indexedDB.deleteDatabase(d.name);
-      // The Mac app's offline page and code (public/sw.js).
+      document.cookie = `${LOCAL_COOKIE}=; max-age=0; path=/`;
+      // The kept app page and code (public/sw.js).
       for (const k of (await caches?.keys().catch(() => [])) ?? []) if (k.startsWith("sapienos-")) await caches.delete(k);
       for (const r of (await navigator.serviceWorker?.getRegistrations().catch(() => [])) ?? []) await r.unregister();
     })();

@@ -6,15 +6,16 @@ import { ExtensionAutoPair } from "@/components/forms";
 import { bootScript } from "@/components/client";
 import { SESSION_COOKIE, sessionUserId } from "@/lib/auth";
 import { LocalDataProvider } from "@/components/local-data";
+import { deviceName, keepsLocalCopy } from "@/lib/local-mode";
 import "./globals.css";
 
 export const metadata: Metadata = { title: "SapienOs", description: "What changed across your LinkedIn network" };
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const signedIn = Boolean((await cookies()).get(SESSION_COOKIE));
-  // The on-device copy (offline-first, stage 1) runs in the Mac app's window for now; browsers come later.
-  const inMacApp = /Electron\//.test((await headers()).get("user-agent") ?? "");
-  const localUser = signedIn && inMacApp ? await sessionUserId() : null;
+  // The on-device copy (offline-first, docs/powersync.md): the Mac app, and computers' browsers (lib/local-mode.ts).
+  const ua = (await headers()).get("user-agent") ?? "";
+  const localUser = signedIn && keepsLocalCopy(ua) ? await sessionUserId() : null;
   return (
     <html lang="en" suppressHydrationWarning>
       <body>
@@ -22,7 +23,13 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           {bootScript}
         </Script>
         {signedIn && <ExtensionAutoPair ensure={ensureExtensionPaired} />}
-        {localUser ? <LocalDataProvider userId={localUser}>{children}</LocalDataProvider> : children}
+        {localUser ? (
+          <LocalDataProvider userId={localUser} device={deviceName(ua)}>
+            {children}
+          </LocalDataProvider>
+        ) : (
+          children
+        )}
       </body>
     </html>
   );

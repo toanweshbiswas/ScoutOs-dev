@@ -16,7 +16,7 @@ import { ShellView, type Section, type ShellData } from "../shell-view";
 import { Icon } from "../ui";
 import { useLocal, useLocalFailed } from "./use-local";
 import { setLocalWriter } from "../edits";
-import { useLocalData } from "../local-data";
+import { onDevice, useLocalData } from "../local-data";
 import {
   HOME_TABLES,
   SHELL_TABLES,
@@ -127,7 +127,7 @@ function Waiting() {
     const here = typeof location === "undefined" ? "/" : `${location.pathname}${location.search}`;
     return (
       <div className="empty">
-        <b>Couldn&apos;t open the copy on this Mac</b>
+        <b>Couldn&apos;t open the copy {onDevice(local)}</b>
         <a className="tlink blue" href={`${here}${here.includes("?") ? "&" : "?"}source=server`}>
           Load this page from the server instead
         </a>
@@ -136,7 +136,7 @@ function Waiting() {
   }
   return (
     <div className="empty">
-      <b>Loading from this Mac…</b>
+      <b>Loading the copy {onDevice(local)}…</b>
       {local?.progress != null ? `${Math.floor(local.progress * 100)}% of your network saved so far.` : null}
     </div>
   );

@@ -4,7 +4,7 @@ import Link, { useRouter } from "./nav";
 import { useEffect } from "react";
 import { useLocal } from "./mac/use-local";
 import { PersonRowView, sortPeople, type PeopleSort } from "./people";
-import { useLocalData } from "./local-data";
+import { onDevice, toDevice, useLocalData } from "./local-data";
 import { loadPeopleLocal, PEOPLE_TABLES } from "@/lib/local/people";
 import { withSel } from "@/lib/urls";
 
@@ -45,15 +45,15 @@ export function LocalPeopleList({
       <div className="empty">
         {!local || local.status === "error" ? (
           <>
-            <b>Couldn&apos;t open the copy on this Mac</b>
+            <b>Couldn&apos;t open the copy {onDevice(local)}</b>
             <Link className="tlink blue" href={`/people?source=server${sortParam ? `&sort=${sortParam}` : ""}`}>
               Load the list from the server instead
             </Link>
           </>
         ) : (
           <>
-            <b>Loading from this Mac…</b>
-            {local?.progress != null ? `${Math.floor(local.progress * 100)}% of your network saved so far.` : "Your network is being saved to this Mac."}
+            <b>Loading the copy {onDevice(local)}…</b>
+            {local?.progress != null ? `${Math.floor(local.progress * 100)}% of your network saved so far.` : `Your network is being saved ${toDevice(local)}.`}
           </>
         )}
       </div>
