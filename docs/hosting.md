@@ -24,6 +24,13 @@ Never in the Mac app, the browser code, the Chrome extension, git or the public 
 the signed-in user's own session. The public Supabase key can't read or write any app table (migration 0019 removes
 the public data API's access; row-level security stays on as a second layer).
 
+## Status (2026-10-22)
+
+Live: Vercel project `sapien-os-ai` runs in Singapore (`sin1`); `netlify.toml` (repository root and `apps/web`)
+forwards `sapienos-ai.netlify.app` to `sapien-os-ai.vercel.app`. Measured through the public address: pages
+0.5–1 s (were 3–10 s), a page of 40 connections saves in ~0.3 s (was ~10 s). Still to do: change the database
+password (step 1) and update `DATABASE_URL` in `.env.local` and in Vercel.
+
 ## Steps
 
 1. **Change the database password** (it appeared in a chat transcript once). Supabase → Project Settings →
