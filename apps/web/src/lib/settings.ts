@@ -15,7 +15,7 @@ const schema = z.object({
   LINKEDIN_SECTION_GAP_MS: num(2_500, 500, 30_000), // gap between the 4 calls of one profile
 
   // Daily limits.
-  LINKEDIN_DEFAULT_DAILY_CAP: num(60, 1, 300), // full profiles a day for a new account
+  LINKEDIN_DEFAULT_DAILY_CAP: num(300, 1, 300), // full profiles a day for a new account
   LINKEDIN_MAX_DAILY_CAP: num(300, 1, 300), // the most a user can choose in Runs (each account picks its own)
   CONNECTIONS_PAGES_PER_DAY: num(100, 1, 500), // 40 connections per page
 
