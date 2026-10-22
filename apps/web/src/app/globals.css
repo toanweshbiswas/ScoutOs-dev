@@ -82,7 +82,7 @@ nav{display:flex;flex-direction:column;border-right:1px solid var(--line);backgr
 /* ---------- shared bits ---------- */
 .ib{width:30px;height:30px;border-radius:6px;display:grid;place-items:center;color:var(--fg-2)}
 .ib:hover,.ib[aria-expanded="true"]{color:var(--fg);background:var(--nav-hover)}
-.menu{position:absolute;z-index:40;background:var(--menu);backdrop-filter:blur(24px) saturate(1.4);-webkit-backdrop-filter:blur(24px) saturate(1.4);border:.5px solid var(--line-2);border-radius:8px;box-shadow:var(--shadow);padding:4px;min-width:180px;display:flex;flex-direction:column}
+.menu{position:absolute;z-index:40;background:var(--menu-solid);border:.5px solid var(--line-2);border-radius:8px;box-shadow:var(--shadow);padding:4px;min-width:180px;display:flex;flex-direction:column}
 .menu .mh{padding:6px 10px 6px;border-bottom:1px solid var(--line);margin:0 -4px 4px;padding-left:14px}
 .menu button{display:flex;align-items:center;gap:10px;padding:5px 10px;border-radius:5px;text-align:left;color:var(--fg)}
 .menu button:hover{background:var(--nav-hover)}
