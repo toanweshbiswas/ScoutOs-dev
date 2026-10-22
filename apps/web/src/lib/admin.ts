@@ -123,11 +123,23 @@ export interface AdminUser {
   suspendedAt: Date | null;
   suspendedReason: string | null;
   admin: boolean;
+  // Sync problems worth an admin's attention ("bad" first), and photos still being re-hosted.
+  issues: { level: "bad" | "warn"; text: string }[];
+  photosWaiting: number;
 }
 
 export async function loadUsers(q: string): Promise<AdminUser[]> {
   const term = q.trim().toLowerCase();
-  const rows = await (await db()).query<Omit<AdminUser, "admin" | "profilesTotal"> & { activeContacts: number }>(
+  const rows = await (await db()).query<
+    Omit<AdminUser, "admin" | "profilesTotal" | "issues"> & {
+      activeContacts: number;
+      syncStartedAt: Date | null;
+      lastPageAt: Date | null;
+      pagesToday: number;
+      pausedUntil: Date | null;
+      deviceSeenAt: Date | null;
+    }
+  >(
     `select u.id, u.email,
             coalesce(u.raw_user_meta_data->>'full_name', u.raw_user_meta_data->>'name') as name,
             u.raw_app_meta_data->>'provider' as provider,
@@ -140,7 +152,12 @@ export async function loadUsers(q: string): Promise<AdminUser[]> {
               where p.user_id = u.id and p.linkedin_fetched_at is not null and c.archived_at is null and c.merged_into_id is null) as "profilesSynced",
             (select count(*)::int from contacts c where c.user_id = u.id and c.archived_at is null) as "activeContacts",
             (select count(*)::int from extension_devices e where e.user_id = u.id and e.revoked_at is null and e.expires_at > now()) as devices,
-            st.suspended_at as "suspendedAt", st.suspended_reason as "suspendedReason"
+            st.suspended_at as "suspendedAt", st.suspended_reason as "suspendedReason",
+            la.connections_sync_started_at as "syncStartedAt", la.last_connections_page_at as "lastPageAt",
+            case when la.cap_day >= current_date - 1 then la.connections_pages_today else 0 end as "pagesToday",
+            la.paused_until as "pausedUntil",
+            (select max(e.last_seen_at) from extension_devices e where e.user_id = u.id and e.revoked_at is null) as "deviceSeenAt",
+            (select count(*)::int from pending_avatars pa where pa.user_id = u.id) as "photosWaiting"
        from auth.users u
        left join lateral (select max(coalesce(last_seen_at, created_at)) as last_seen,
                                  count(*) filter (where revoked_at is null and expires_at > now()) as active
@@ -154,12 +171,44 @@ export async function loadUsers(q: string): Promise<AdminUser[]> {
       limit 500`,
     [term],
   );
-  return rows.map(({ activeContacts, ...r }) => ({
+  const users = rows.map(({ activeContacts, syncStartedAt, lastPageAt, pagesToday, pausedUntil, deviceSeenAt, ...r }) => ({
     ...r,
     // Connections not imported yet still need a full profile each, so they count toward the total.
     profilesTotal: Math.max(activeContacts, r.connectionsTotal ?? 0, r.profilesSynced),
     admin: isAdminEmail(r.email),
+    issues: syncIssues({ status: r.linkedInStatus, devices: r.devices, syncStartedAt, lastPageAt, pagesToday, pausedUntil, deviceSeenAt }),
   }));
+  // People who need attention first.
+  const rank = (u: AdminUser) => (u.issues.some((i) => i.level === "bad") ? 0 : u.issues.length ? 1 : 2);
+  return users.sort((a, b) => rank(a) - rank(b));
+}
+
+const hoursSince = (d: Date) => Math.floor((Date.now() - d.getTime()) / 3_600_000);
+
+// What's wrong with a user's sync, from their LinkedIn account and devices.
+export function syncIssues(a: {
+  status: string | null;
+  devices: number;
+  syncStartedAt: Date | null;
+  lastPageAt: Date | null;
+  pagesToday: number;
+  pausedUntil: Date | null;
+  deviceSeenAt: Date | null;
+}): AdminUser["issues"] {
+  const out: AdminUser["issues"] = [];
+  // Pages keep being asked for but none saves: the import can't finish (the case that hid Aakash's sync).
+  const since = a.lastPageAt ?? a.syncStartedAt;
+  if (a.syncStartedAt && since && hoursSince(since) >= 1 && a.pagesToday >= 3) {
+    out.push({ level: "bad", text: `Connections import stuck: ${a.pagesToday} attempts today, nothing saved for ${hoursSince(since)}h` });
+  }
+  if (a.status === "needs_auth") out.push({ level: "warn", text: "Signed out of LinkedIn in their app" });
+  if (a.pausedUntil && a.pausedUntil.getTime() > Date.now()) {
+    out.push({ level: "warn", text: `LinkedIn asked to slow down; paused for ${Math.max(1, Math.ceil((a.pausedUntil.getTime() - Date.now()) / 3_600_000))}h more` });
+  }
+  if (a.devices && a.deviceSeenAt && hoursSince(a.deviceSeenAt) >= 48) {
+    out.push({ level: "warn", text: `Sync app hasn't checked in for ${Math.floor(hoursSince(a.deviceSeenAt) / 24)} days` });
+  }
+  return out;
 }
 
 export async function userById(d: Db, id: string) {

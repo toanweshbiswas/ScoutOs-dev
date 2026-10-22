@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain, Menu, nativeImage, shell, Tray, type IpcMainInvokeEvent } from "electron";
+import { app, BrowserWindow, ipcMain, Menu, nativeImage, powerSaveBlocker, shell, Tray, type IpcMainInvokeEvent } from "electron";
 import { createHash, randomBytes } from "node:crypto";
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
@@ -318,6 +318,23 @@ function notifyPage() {
   mainWindow?.webContents.send("agent:changed");
 }
 
+// ───────────── keeping the Mac awake while syncing ─────────────
+// Syncing only happens while the Mac is awake, so a Mac that idles to sleep fetches far below its daily limit.
+// While profiles are waiting (the last check stopped for time, or between two profiles) the app stops idle
+// sleep; once there's nothing to do, today's limit is reached or LinkedIn asked to pause, it lets the Mac
+// sleep again. The display still sleeps, and closing the lid still sleeps the Mac.
+let keepAwakeId: number | null = null;
+async function updateKeepAwake() {
+  const s = await agent.state();
+  const t = s.lastTick;
+  const working = s.paired && Boolean(s.linkedInSession) && t?.state === "ok" && (t.reason === "budget" || t.reason === "spacing");
+  if (working && keepAwakeId === null) keepAwakeId = powerSaveBlocker.start("prevent-app-suspension");
+  if (!working && keepAwakeId !== null) {
+    powerSaveBlocker.stop(keepAwakeId);
+    keepAwakeId = null;
+  }
+}
+
 // ───────────── menu bar ─────────────
 
 async function updateTray() {
@@ -341,6 +358,7 @@ async function updateTray() {
   tray.setContextMenu(
     Menu.buildFromTemplate([
       { label: status, enabled: false },
+      ...(keepAwakeId !== null ? [{ label: "Keeping this Mac awake while profiles sync", enabled: false }] : []),
       { type: "separator" },
       { label: `Open ${APP_NAME}`, click: showMain },
       { label: `Sign out of ${APP_NAME}`, click: () => void signOutOfApp() },
@@ -398,7 +416,7 @@ app.whenReady().then(() => {
   icon.setTemplateImage(true);
   tray = new Tray(icon);
   agent.onChange = () => {
-    void updateTray();
+    void updateKeepAwake().then(updateTray);
     notifyPage();
   };
   void updateTray();

@@ -10,11 +10,11 @@ import {
   type VoyagerConfig,
 } from "@mesh/core";
 import { rehostAvatar } from "./avatars";
-import { ensureLinkedInContact, queueRefresh } from "./contacts";
+import { ensureLinkedInContacts, queueRefresh, queueRefreshes } from "./contacts";
 import { db, one, type Db } from "./db";
 import { captureVoyager, env, mockVoyager } from "./env";
 import { HttpError } from "./http";
-import { rebuildContactProfile } from "./profiles";
+import { rebuildContactProfile, rebuildContactProfiles } from "./profiles";
 import { planRechecks } from "./recheck";
 import { clampDailyCap, settings } from "./settings";
 import { dayKey, storedTimeZone } from "./time";
@@ -185,27 +185,66 @@ function msUntilUtcMidnight() {
 
 // Writes source rows for one identifier and logs what changed. Callers rebuild the profile afterwards.
 async function writeLinkedInFields(t: Db, userId: string, contactId: string, lookupId: string, fields: Partial<Record<FieldName, unknown>>) {
-  for (const [field, value] of Object.entries(fields) as [FieldName, unknown][]) {
-    const prev = await one<{ value: unknown }>(
-      t,
-      "select value from lookup_enrichment where lookup_id = $1 and field_name = $2 and source = 'linkedin_ext' and composite_key = ''",
-      [lookupId, field],
-    );
-    for (const c of diffField(field, prev?.value, value)) {
-      await t.query(
-        `insert into enrichment_changelog (user_id, contact_id, lookup_id, field_name, source, composite_key, old_value, new_value, kind, is_notable)
-         values ($1,$2,$3,$4,'linkedin_ext',$5,$6::jsonb,$7::jsonb,$8,$9)`,
-        [userId, contactId, lookupId, c.field_name, c.composite_key, JSON.stringify(c.old_value), JSON.stringify(c.new_value), c.kind, c.is_notable],
-      );
+  await writeLinkedInFieldsBulk(t, userId, [{ contactId, lookupId, fields }]);
+}
+
+// The same for many identifiers in three queries (previous values, changelog, new values), whatever the count:
+// on a hosted server every query is a round trip to the database.
+async function writeLinkedInFieldsBulk(
+  t: Db,
+  userId: string,
+  items: { contactId: string; lookupId: string; fields: Partial<Record<FieldName, unknown>> }[],
+) {
+  const work = items.filter((i) => Object.keys(i.fields).length);
+  if (!work.length) return;
+  const names = [...new Set(work.flatMap((i) => Object.keys(i.fields)))];
+  const prev = await t.query<{ lookup_id: string; field_name: string; value: unknown }>(
+    `select lookup_id, field_name, value from lookup_enrichment
+      where lookup_id = any($1::uuid[]) and field_name = any($2::text[]) and source = 'linkedin_ext' and composite_key = ''`,
+    [work.map((i) => i.lookupId), names],
+  );
+  const before = new Map(prev.map((r) => [`${r.lookup_id}|${r.field_name}`, r.value]));
+
+  const log = { contact: [] as string[], lookup: [] as string[], field: [] as string[], key: [] as string[], old: [] as string[], new: [] as string[], kind: [] as string[], notable: [] as boolean[] };
+  const set = { lookup: [] as string[], field: [] as string[], value: [] as string[] };
+  const seen = new Set<string>();
+  for (const i of work) {
+    for (const [field, value] of Object.entries(i.fields) as [FieldName, unknown][]) {
+      const k = `${i.lookupId}|${field}`;
+      if (seen.has(k)) continue; // the same person twice on a page: the first wins, as one upsert row must
+      seen.add(k);
+      for (const c of diffField(field, before.has(k) ? before.get(k) : undefined, value)) {
+        log.contact.push(i.contactId);
+        log.lookup.push(i.lookupId);
+        log.field.push(c.field_name);
+        log.key.push(c.composite_key);
+        log.old.push(JSON.stringify(c.old_value));
+        log.new.push(JSON.stringify(c.new_value));
+        log.kind.push(c.kind);
+        log.notable.push(c.is_notable);
+      }
+      set.lookup.push(i.lookupId);
+      set.field.push(field);
+      set.value.push(JSON.stringify(value));
     }
+  }
+  if (log.contact.length) {
     await t.query(
-      `insert into lookup_enrichment (user_id, lookup_id, field_name, value, source, priority, fetched_at)
-       values ($1,$2,$3,$4::jsonb,'linkedin_ext',$5, now())
-       on conflict (lookup_id, field_name, source, composite_key)
-       do update set value = excluded.value, fetched_at = now(), updated_at = now()`,
-      [userId, lookupId, field, JSON.stringify(value), SOURCE_PRIORITY.linkedin_ext],
+      `insert into enrichment_changelog (user_id, contact_id, lookup_id, field_name, source, composite_key, old_value, new_value, kind, is_notable)
+       select $1, x.contact, x.lookup, x.field, 'linkedin_ext', x.key, x.old::jsonb, x.new::jsonb, x.kind, x.notable::boolean
+         from unnest($2::uuid[], $3::uuid[], $4::text[], $5::text[], $6::text[], $7::text[], $8::text[], $9::text[])
+              as x(contact, lookup, field, key, old, new, kind, notable)`,
+      [userId, log.contact, log.lookup, log.field, log.key, log.old, log.new, log.kind, log.notable.map(String)],
     );
   }
+  await t.query(
+    `insert into lookup_enrichment (user_id, lookup_id, field_name, value, source, priority, fetched_at)
+     select $1, x.lookup, x.field, x.value::jsonb, 'linkedin_ext', $5, now()
+       from unnest($2::uuid[], $3::text[], $4::text[]) as x(lookup, field, value)
+     on conflict (lookup_id, field_name, source, composite_key)
+     do update set value = excluded.value, fetched_at = now(), updated_at = now()`,
+    [userId, set.lookup, set.field, set.value, SOURCE_PRIORITY.linkedin_ext],
+  );
 }
 
 interface LeasedJob {
@@ -286,61 +325,87 @@ async function mapLimit<T, R>(items: T[], limit: number, fn: (x: T) => Promise<R
 }
 
 // One page of the user's connections: every person becomes (or updates) a contact, gets a LinkedIn
-// connection edge, and is queued for a full profile refresh if they've never had one.
+// connection edge, and is queued for a full profile refresh if they've never had one. Done in a fixed number
+// of queries for the whole page, because each query is a round trip from the server to the database; photos
+// are queued and re-hosted afterwards (rehostPendingAvatars), not inside the import.
 export async function importConnectionsPage(userId: string, deviceId: string, page: ConnectionsPage): Promise<{ created: number; done: boolean }> {
+  const startedAt = Date.now();
   const d = await db();
   if (await deviceOnWrongAccount(d, userId, deviceId)) throw new HttpError(409, "wrong_linkedin_account");
-  const acct = await one<{ connections_cursor: number; connections_sync_started_at: Date | null }>(
-    d,
-    "select connections_cursor, connections_sync_started_at from linkedin_accounts where user_id = $1",
-    [userId],
-  );
-  if (!acct?.connections_sync_started_at || acct.connections_cursor !== page.start) throw new HttpError(409, "unexpected_page");
-
-  // Photos first, outside the transaction.
-  const avatars = await mapLimit(page.records, 4, (r) => (r.avatar_url ? rehostAvatar(userId, r.avatar_url) : Promise.resolve(null)));
-
-  return d.tx(async (t) => {
-    const a = (await one<{ connections_cursor: number; last_connections_sync_at: Date | null; auto_refresh_profiles: boolean; connections_fetched: number }>(
+  const result = await d.tx(async (t) => {
+    const a = (await one<{
+      connections_cursor: number;
+      connections_sync_started_at: Date | null;
+      last_connections_sync_at: Date | null;
+      auto_refresh_profiles: boolean;
+      connections_fetched: number;
+    }>(
       t,
-      "select connections_cursor, last_connections_sync_at, auto_refresh_profiles, connections_fetched from linkedin_accounts where user_id = $1 for update",
+      `select connections_cursor, connections_sync_started_at, last_connections_sync_at, auto_refresh_profiles, connections_fetched
+         from linkedin_accounts where user_id = $1 for update`,
       [userId],
     ))!;
-    if (a.connections_cursor !== page.start) throw new HttpError(409, "unexpected_page");
+    if (!a.connections_sync_started_at || a.connections_cursor !== page.start) throw new HttpError(409, "unexpected_page");
 
-    let created = 0;
-    for (const [i, r] of page.records.entries()) {
-      const { contactId, lookupId, isNew } = await ensureLinkedInContact(t, userId, r.username, r.member_id, "linkedin_ext");
-      if (isNew) created++;
+    const records = page.records;
+    const people = await ensureLinkedInContacts(t, userId, records.map((r) => ({ slug: r.username, memberId: r.member_id })), "linkedin_ext");
+    const created = new Set(people.filter((p) => p.isNew).map((p) => p.contactId)).size;
+
+    if (records.length) {
       await t.query(
         `insert into social_edges (user_id, lookup_id, platform, is_connection, connected_at)
-         values ($1, $2, 'linkedin', true, $3)
+         select distinct on (x.lookup) $1, x.lookup, 'linkedin', true, x.at
+           from unnest($2::uuid[], $3::timestamptz[]) as x(lookup, at)
          on conflict (user_id, lookup_id, platform)
          do update set is_connection = true, connected_at = coalesce(excluded.connected_at, social_edges.connected_at), updated_at = now()`,
-        [userId, lookupId, r.connected_at],
+        [userId, people.map((p) => p.lookupId), records.map((r) => r.connected_at)],
       );
-      const fields: Partial<Record<FieldName, unknown>> = {};
-      if (r.first_name) fields.first_name = r.first_name;
-      if (r.last_name) fields.last_name = r.last_name;
-      if (r.headline) fields.headline = r.headline;
-      if (avatars[i]) fields.avatar_url = `/api/avatars/${avatars[i]}`;
-      await writeLinkedInFields(t, userId, contactId, lookupId, fields);
-      await rebuildContactProfile(t, userId, contactId);
-      const fetched = await one(t, "select 1 from contact_profiles where contact_id = $1 and linkedin_fetched_at is not null", [contactId]);
-      if (!fetched && a.auto_refresh_profiles) await queueRefresh(t, userId, contactId, "import");
+    }
+    await writeLinkedInFieldsBulk(
+      t,
+      userId,
+      records.map((r, i) => {
+        const fields: Partial<Record<FieldName, unknown>> = {};
+        if (r.first_name) fields.first_name = r.first_name;
+        if (r.last_name) fields.last_name = r.last_name;
+        if (r.headline) fields.headline = r.headline;
+        return { contactId: people[i].contactId, lookupId: people[i].lookupId, fields };
+      }),
+    );
+    const contactIds = [...new Set(people.map((p) => p.contactId))];
+    await rebuildContactProfiles(t, userId, contactIds);
+    if (a.auto_refresh_profiles && contactIds.length) {
+      const unfetched = (
+        await t.query<{ id: string }>(
+          "select c.id from contacts c left join contact_profiles p on p.contact_id = c.id where c.id = any($1::uuid[]) and p.linkedin_fetched_at is null",
+          [contactIds],
+        )
+      ).map((r) => r.id);
+      await queueRefreshes(t, userId, unfetched, "import");
+    }
+    // Photos: LinkedIn's CDN links expire, so they're queued now and re-hosted within the next few requests.
+    const withPhoto = records.map((r, i) => ({ url: r.avatar_url, p: people[i] })).filter((x): x is { url: string; p: (typeof people)[number] } => Boolean(x.url));
+    if (withPhoto.length) {
+      await t.query(
+        `insert into pending_avatars (lookup_id, user_id, contact_id, source_url)
+         select distinct on (x.lookup) x.lookup, $1, x.contact, x.url
+           from unnest($2::uuid[], $3::uuid[], $4::text[]) as x(lookup, contact, url)
+         on conflict (lookup_id) do update set source_url = excluded.source_url, attempts = 0, queued_at = now()`,
+        [userId, withPhoto.map((x) => x.p.lookupId), withPhoto.map((x) => x.p.contactId), withPhoto.map((x) => x.url)],
+      );
     }
 
     // A first sync reads everything; later syncs stop at the first page with nobody new (newest first).
     const incremental = a.last_connections_sync_at !== null;
     const done = page.last_page || (incremental && created === 0);
-    const fetched = page.start + page.records.length;
+    const fetched = page.start + records.length;
     if (done) {
       await t.query(
         `update linkedin_accounts set connections_cursor = 0, connections_sync_started_at = null,
                 last_connections_sync_at = now(), connections_new_last_sync = coalesce(connections_new_last_sync, 0) + $2,
                 connections_fetched = greatest(connections_fetched, $3),
                 connections_total = coalesce($4, connections_total), status = 'connected', consecutive_rate_limits = 0,
-                updated_at = now()
+                last_connections_page_at = now(), updated_at = now()
           where user_id = $1`,
         [userId, created, incremental ? a.connections_fetched : fetched, page.total],
       );
@@ -349,14 +414,53 @@ export async function importConnectionsPage(userId: string, deviceId: string, pa
         `update linkedin_accounts set connections_cursor = connections_cursor + $2,
                 connections_new_last_sync = coalesce(connections_new_last_sync, 0) + $5,
                 connections_fetched = greatest(connections_fetched, $3), connections_total = coalesce($4, connections_total),
-                status = 'connected', consecutive_rate_limits = 0, updated_at = now()
+                status = 'connected', consecutive_rate_limits = 0, last_connections_page_at = now(), updated_at = now()
           where user_id = $1`,
         [userId, voyagerConfig().connections.pageSize, fetched, page.total, created],
       );
     }
     return { created, done };
   });
+  // Whatever time this request has left goes to the photos just queued: hosted requests get 10 seconds in
+  // all, so photo work stops at 7 seconds from the start and the rest follow on the next check-ins.
+  const left = 7_000 - (Date.now() - startedAt);
+  if (left > 2_000) await rehostPendingAvatars(userId, left).catch((e) => console.warn("[avatars] pending re-host failed:", e instanceof Error ? e.message : e));
+  return result;
 }
+
+// Re-hosts queued profile photos for a user, a few at a time, until the time budget is used. Called after
+// imports and on every lease, so photos follow within minutes without making any single request long.
+export async function rehostPendingAvatars(userId: string, budgetMs: number): Promise<number> {
+  const until = Date.now() + budgetMs;
+  const d = await db();
+  let done = 0;
+  while (Date.now() < until - 1_500) {
+    const batch = await d.query<{ lookup_id: string; contact_id: string; source_url: string }>(
+      "select lookup_id, contact_id, source_url from pending_avatars where user_id = $1 order by queued_at limit 6",
+      [userId],
+    );
+    if (!batch.length) break;
+    const ids = await mapLimit(batch, 6, (b) => rehostAvatar(userId, b.source_url));
+    const ok = batch.map((b, i) => ({ b, id: ids[i] })).filter((x): x is { b: (typeof batch)[number]; id: string } => Boolean(x.id));
+    const failed = batch.filter((_, i) => !ids[i]).map((b) => b.lookup_id);
+    await d.tx(async (t) => {
+      if (ok.length) {
+        await writeLinkedInFieldsBulk(t, userId, ok.map((x) => ({ contactId: x.b.contact_id, lookupId: x.b.lookup_id, fields: { avatar_url: `/api/avatars/${x.id}` } })));
+        await rebuildContactProfiles(t, userId, ok.map((x) => x.b.contact_id));
+        await t.query("delete from pending_avatars where lookup_id = any($1::uuid[])", [ok.map((x) => x.b.lookup_id)]);
+      }
+      // Three failed tries (an expired or missing photo) and the person keeps their initials.
+      if (failed.length) {
+        await t.query("update pending_avatars set attempts = attempts + 1, queued_at = now() where lookup_id = any($1::uuid[])", [failed]);
+        await t.query("delete from pending_avatars where lookup_id = any($1::uuid[]) and attempts >= 3", [failed]);
+      }
+    });
+    done += ok.length;
+    if (!ok.length) break; // nothing is working right now; try again on a later request
+  }
+  return done;
+}
+
 
 // ───────────── failures ─────────────
 

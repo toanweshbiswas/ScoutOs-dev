@@ -49,6 +49,110 @@ export async function ensureLinkedInContact(
   return { contactId, lookupId, isNew: true };
 }
 
+// ensureLinkedInContact for a whole page of people in a fixed number of queries (plus one per renamed handle,
+// which is rare). Returns one entry per input, in order.
+export async function ensureLinkedInContacts(
+  t: Db,
+  userId: string,
+  people: { slug: string; memberId: string | null }[],
+  source: "manual" | "linkedin_ext",
+): Promise<{ contactId: string; lookupId: string; isNew: boolean }[]> {
+  if (!people.length) return [];
+  const slugs = [...new Set(people.map((p) => p.slug))];
+  const memberIds = [...new Set(people.map((p) => p.memberId).filter((m): m is string => Boolean(m)))];
+  const known = await t.query<{ id: string; match_key: string; linkedin_member_id: string | null }>(
+    `select id, match_key, linkedin_member_id from lookups
+      where user_id = $1 and type = 'linkedin' and (match_key = any($2::text[]) or linkedin_member_id = any($3::text[]))`,
+    [userId, slugs, memberIds],
+  );
+  const byMember = new Map(known.filter((l) => l.linkedin_member_id).map((l) => [l.linkedin_member_id!, l]));
+  const bySlug = new Map(known.map((l) => [l.match_key, l]));
+
+  // Same order of preference as ensureLinkedInContact: the stable member id, then the handle.
+  const lookupFor = new Map<string, string>(); // slug -> lookup id
+  for (const p of people) {
+    const m = p.memberId ? byMember.get(p.memberId) : undefined;
+    if (m) {
+      if (m.match_key !== p.slug && !bySlug.has(p.slug)) {
+        await t.query("update lookups set match_key = $2, value = $3, updated_at = now() where id = $1", [m.id, p.slug, linkedInUrl(p.slug)]);
+        bySlug.set(p.slug, { ...m, match_key: p.slug });
+      }
+      lookupFor.set(p.slug, m.id);
+    } else if (bySlug.has(p.slug)) {
+      lookupFor.set(p.slug, bySlug.get(p.slug)!.id);
+    }
+  }
+  const missing = people.filter((p, i, all) => !lookupFor.has(p.slug) && all.findIndex((q) => q.slug === p.slug) === i);
+  if (missing.length) {
+    const created = await t.query<{ id: string; match_key: string }>(
+      `insert into lookups (user_id, type, value, match_key, linkedin_member_id)
+       select $1, 'linkedin', x.value, x.slug, x.member from unnest($2::text[], $3::text[], $4::text[]) as x(value, slug, member)
+       on conflict (user_id, type, match_key)
+       do update set linkedin_member_id = coalesce(excluded.linkedin_member_id, lookups.linkedin_member_id), updated_at = now()
+       returning id, match_key`,
+      [userId, missing.map((p) => linkedInUrl(p.slug)), missing.map((p) => p.slug), missing.map((p) => p.memberId)],
+    );
+    for (const c of created) lookupFor.set(c.match_key, c.id);
+  }
+  // Wherever a person turned up with no member id earlier, record it now (unless another identifier already
+  // has it; the handle still identifies them).
+  const fill = people.filter((p, i, all) => p.memberId && !byMember.has(p.memberId) && all.findIndex((q) => q.memberId === p.memberId) === i);
+  if (fill.length) {
+    await t.query(
+      `update lookups l set linkedin_member_id = x.member, updated_at = now()
+         from unnest($2::uuid[], $3::text[]) as x(id, member)
+        where l.id = x.id and l.user_id = $1 and l.linkedin_member_id is null
+          and not exists (select 1 from lookups o where o.user_id = $1 and o.type = 'linkedin' and o.linkedin_member_id = x.member)`,
+      [userId, fill.map((p) => lookupFor.get(p.slug)!), fill.map((p) => p.memberId!)],
+    );
+  }
+
+  const lookupIds = [...new Set(people.map((p) => lookupFor.get(p.slug)!))];
+  const linked = await t.query<{ lookup_id: string; contact_id: string }>(
+    "select lookup_id, contact_id from contact_lookups where lookup_id = any($1::uuid[])",
+    [lookupIds],
+  );
+  const contactFor = new Map(linked.map((r) => [r.lookup_id, r.contact_id]));
+  const orphans = lookupIds.filter((id) => !contactFor.has(id));
+  const fresh = new Set<string>();
+  if (orphans.length) {
+    const contacts = await t.query<{ id: string }>(
+      "insert into contacts (user_id) select $1 from generate_series(1, $2::int) returning id",
+      [userId, orphans.length],
+    );
+    orphans.forEach((lookupId, i) => {
+      contactFor.set(lookupId, contacts[i].id);
+      fresh.add(lookupId);
+    });
+    await t.query(
+      `insert into contact_lookups (user_id, contact_id, lookup_id, source, is_primary)
+       select $1, x.contact, x.lookup, $4, true from unnest($2::uuid[], $3::uuid[]) as x(contact, lookup)`,
+      [userId, orphans.map((id) => contactFor.get(id)!), orphans, source],
+    );
+  }
+  return people.map((p) => {
+    const lookupId = lookupFor.get(p.slug)!;
+    return { contactId: contactFor.get(lookupId)!, lookupId, isNew: fresh.has(lookupId) };
+  });
+}
+
+// queueRefresh for many contacts at once (their primary LinkedIn identifier), e.g. a page of imported connections.
+export async function queueRefreshes(t: Db, userId: string, contactIds: string[], reason: "user" | "stale" | "import") {
+  if (!contactIds.length) return;
+  const priority = reason === "user" ? 100 : reason === "import" ? 50 : 30;
+  await t.query(
+    `insert into refresh_jobs (user_id, contact_id, lookup_id, reason, priority)
+     select distinct on (cl.contact_id) $1, cl.contact_id, cl.lookup_id, $3, $4
+       from contact_lookups cl join lookups l on l.id = cl.lookup_id
+      where cl.contact_id = any($2::uuid[]) and cl.user_id = $1 and l.type = 'linkedin'
+      order by cl.contact_id, cl.is_primary desc
+     on conflict (contact_id) where status in ('queued','leased')
+     do update set reason = case when excluded.reason = 'user' then 'user' else refresh_jobs.reason end,
+                   priority = greatest(refresh_jobs.priority, excluded.priority), updated_at = now()`,
+    [userId, contactIds, reason, priority],
+  );
+}
+
 // Adds a contact from a LinkedIn URL (or reuses the one that already owns that handle) and queues a refresh.
 export async function addContactFromLinkedIn(userId: string, input: string): Promise<string> {
   const slug = linkedInSlug(input);

@@ -18,7 +18,8 @@ export default async function Admin({ searchParams }: { searchParams: Promise<{ 
   const sp = await searchParams;
   const tab: Tab = TABS.some(([k]) => k === sp.tab) ? (sp.tab as Tab) : "users";
   const q = (sp.q ?? "").slice(0, 100);
-  const [ov, mode] = await Promise.all([loadOverview(), signupMode()]);
+  const [ov, mode, everyone] = await Promise.all([loadOverview(), signupMode(), loadUsers("")]);
+  const attention = everyone.filter((u) => u.issues.length).length;
 
   return (
     <div className="adm">
@@ -42,6 +43,7 @@ export default async function Admin({ searchParams }: { searchParams: Promise<{ 
         <Stat label="Profiles synced" value={ov.profilesSynced} sub={`of ${ov.contacts.toLocaleString()} contacts`} />
         <Stat label="Photo storage" value={ov.storageMb === null ? "—" : `${ov.storageMb.toFixed(0)} MB`} sub={ov.storageMb === null ? undefined : "of 1 GB free"} />
         <Stat label="Sign-up" value={mode === "open" ? "Open" : "Invite-only"} />
+        <Stat label="Needs attention" value={attention} sub={attention ? "sync problems, listed first under Users" : "every sync looks healthy"} />
         {ov.suspended > 0 && <Stat label="Suspended" value={ov.suspended} />}
       </section>
 
@@ -120,6 +122,12 @@ async function Users({ q }: { q: string }) {
                       {u.suspendedReason ? `: ${u.suspendedReason}` : ""}
                     </div>
                   )}
+                  {u.issues.map((i) => (
+                    <div key={i.text} className={`adm-issue ${i.level}`}>
+                      {i.text}
+                    </div>
+                  ))}
+                  {u.photosWaiting > 0 && <div className="small muted">{u.photosWaiting.toLocaleString()} photos still being saved</div>}
                 </div>
               </div>
               <dl className="adm-facts">
