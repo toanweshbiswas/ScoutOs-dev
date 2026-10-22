@@ -1,5 +1,7 @@
 import type { DiffPart, Signal, Source } from "@mesh/core";
 import { diffWords, SIGNAL_LABEL } from "@mesh/core";
+import { displayZone } from "@/lib/display-zone";
+import { dayKey } from "@/lib/zone";
 
 // ───────────── icons (from the design) ─────────────
 
@@ -91,22 +93,21 @@ export function ago(d: Date | string | null): string {
   if (s < 3600) return `${Math.floor(s / 60)}m`;
   if (s < 86400) return `${Math.floor(s / 3600)}h`;
   if (s < 86400 * 30) return `${Math.floor(s / 86400)}d`;
-  return new Date(d).toLocaleDateString("en-US", { month: "short", day: "numeric" });
+  return shortDate(d);
 }
 
 export function bucket(d: Date): string {
-  const start = new Date();
-  start.setHours(0, 0, 0, 0);
-  const days = Math.floor((start.getTime() - new Date(d).setHours(0, 0, 0, 0)) / 86_400_000);
+  const tz = displayZone() ?? (Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC");
+  const days = Math.round((Date.parse(dayKey(tz)) - Date.parse(dayKey(tz, new Date(d)))) / 86_400_000);
   return days <= 0 ? "Today" : days === 1 ? "Yesterday" : days < 7 ? "This week" : days < 14 ? "Last week" : "Earlier";
 }
 
 export const relDay = (d: Date) => {
   const b = bucket(d);
-  return b === "Today" || b === "Yesterday" ? b : new Date(d).toLocaleDateString("en-US", { month: "short", day: "numeric" });
+  return b === "Today" || b === "Yesterday" ? b : shortDate(d);
 };
 
-export const shortDate = (d: Date | string) => new Date(d).toLocaleDateString("en-US", { month: "short", day: "numeric" });
+export const shortDate = (d: Date | string) => new Date(d).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: displayZone() });
 
 const monthYear = (p: string | null) => {
   if (!p) return null;

@@ -1,4 +1,5 @@
 import Link from "./nav";
+import { displayZone } from "@/lib/display-zone";
 import type { FieldName } from "@mesh/core";
 import { SIGNAL_LABEL } from "@mesh/core";
 import { refreshContact, saveOverride } from "@/app/actions";
@@ -423,7 +424,7 @@ function Properties({ p }: { p: PersonPage }) {
 function Sources({ p }: { p: PersonPage }) {
   const first = firstName(p.name);
   const parts: string[] = [];
-  if (p.connectedAt) parts.push(`You're connected with ${first} on LinkedIn since ${new Date(p.connectedAt).toLocaleDateString("en-US", { month: "short", year: "numeric" })}.`);
+  if (p.connectedAt) parts.push(`You're connected with ${first} on LinkedIn since ${new Date(p.connectedAt).toLocaleDateString("en-US", { month: "short", year: "numeric", timeZone: displayZone() })}.`);
   else if (p.linkedinUrl) parts.push(`${first} was added from LinkedIn.`);
   if (p.notes.length) parts.push(`You've written ${p.notes.length === 1 ? "a note" : `${p.notes.length} notes`} about ${first}.`);
   if (p.signals.length) parts.push(`${p.signals.length === 1 ? "One change" : `${p.signals.length} changes`} spotted on their profile recently.`);

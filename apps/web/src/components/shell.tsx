@@ -9,6 +9,7 @@ import { isAdminEmail } from "@/lib/admin";
 import { Avatar, ago, agoText } from "./ui";
 import { SIGNAL_LABEL } from "@mesh/core";
 
+import { setDisplayZone } from "@/lib/display-zone";
 import { ShellView, type Section, type ShellData } from "./shell-view";
 import { runStatus } from "@/lib/feed-model";
 import { RunStripView } from "./home-view";
@@ -27,7 +28,8 @@ export async function Shell({
   children: React.ReactNode;
 }) {
   const { userId } = await currentUser();
-  await userTimeZone(userId); // saves the browser's time zone if it changed, before the panels below use it
+  // Saves the browser's time zone if it changed, and shows this page's dates in it (lib/display-zone.ts).
+  setDisplayZone(await userTimeZone(userId));
   const d = await db();
   const [counts, feed, run, me, notes, groups, prefs, activity] = await Promise.all([
     loadNavCounts(userId),
