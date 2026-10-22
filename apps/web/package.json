@@ -3,17 +3,21 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "next dev -p 3200",
-    "build": "next build",
+    "dev": "pnpm assets:powersync && next dev -p 3200",
+    "build": "pnpm assets:powersync && next build",
     "start": "next start -p 3200",
     "typecheck": "tsc --noEmit",
     "db:migrate": "node --env-file=.env.local scripts/db-migrate.mjs",
     "db:copy-local": "node --env-file=.env.local scripts/copy-local-data.mjs",
-    "avatars:upload": "node --env-file=.env.local scripts/upload-avatars.mjs"
+    "avatars:upload": "node --env-file=.env.local scripts/upload-avatars.mjs",
+    "powersync:schema": "node --env-file=.env.local scripts/gen-powersync-schema.mjs",
+    "assets:powersync": "powersync-web copy-assets -o public"
   },
   "dependencies": {
     "@electric-sql/pglite": "^0.5.10",
     "@mesh/core": "workspace:*",
+    "@powersync/react": "2.0.2",
+    "@powersync/web": "2.4.2",
     "@supabase/ssr": "0.12.7",
     "@supabase/supabase-js": "2.117.2",
     "d3-geo": "3.1.1",

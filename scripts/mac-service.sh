@@ -48,7 +48,7 @@ stop_service() {
 
 build_app() {
   echo "building the production version…"
-  if ! (cd "$WEB" && "$pnpm_bin" exec next build) >"$LOG.build" 2>&1; then
+  if ! (cd "$WEB" && "$pnpm_bin" run build) >"$LOG.build" 2>&1; then
     echo "build failed, see $LOG.build" >&2
     tail -n 20 "$LOG.build" >&2
     exit 1

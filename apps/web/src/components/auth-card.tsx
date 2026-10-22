@@ -2,6 +2,7 @@ import Link from "next/link";
 import { headers } from "next/headers";
 import { devLogin } from "@/app/actions";
 import { LoginForm } from "./forms";
+import { LocalDataSignedOut } from "./local-data";
 import { devAuth, supabaseConfigured } from "@/lib/env";
 
 const ERRORS: Record<string, string> = {
@@ -22,6 +23,8 @@ export async function AuthCard({ mode, error, next, signedOut }: { mode: "login"
   const href = `/auth/google?${new URLSearchParams({ intent: mode, ...(next ? { next } : {}) })}`;
   return (
     <div className="login">
+      {/* Signed out: delete any copy of an account's data kept on this device. */}
+      <LocalDataSignedOut />
       <div className="card auth">
         <span className="logo" aria-hidden="true">S</span>
         {/* The Mac app opens here for anyone not signed in, new or returning: one welcome, one button. */}

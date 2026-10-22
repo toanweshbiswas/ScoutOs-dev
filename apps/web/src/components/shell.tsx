@@ -10,6 +10,7 @@ import { CollapseButton, NavLink, NavSearch, RestoreCollapsed, RunControls, Toas
 import { AccountMenu, CreateMenu, Shortcuts, WorkspaceMenu } from "./crm-client";
 import { isAdminEmail } from "@/lib/admin";
 import { LinkedInSignInBanner } from "./forms";
+import { LocalDataStatus } from "./local-data";
 import { ACCOUNT_STATE, AppMark, Avatar, Icon, ago, agoText, bucket } from "./ui";
 import { SIGNAL_LABEL } from "@mesh/core";
 
@@ -119,6 +120,7 @@ export async function Shell({
             </Link>
           </div>
           <div className="nav-spacer" />
+          <LocalDataStatus />
           <div className="nav-foot">
             <CreateMenu />
             <Link href="/ask" className={`settings${section === "ask" ? " on" : ""}`} title="Ask about your network (G then A)" aria-label="Ask">
