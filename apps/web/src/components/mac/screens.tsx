@@ -15,6 +15,7 @@ import { SORTS, parseSort } from "../people";
 import { ShellView, type Section, type ShellData } from "../shell-view";
 import { Icon } from "../ui";
 import { useLocal, useLocalFailed } from "./use-local";
+import { setLocalWriter } from "../edits";
 import { useLocalData } from "../local-data";
 import {
   HOME_TABLES,
@@ -62,6 +63,14 @@ function Screens({ opts }: { opts: MacOpts }) {
   useEffect(() => {
     navigator.serviceWorker?.register("/sw.js").catch((e) => console.warn("[offline] couldn't set up:", e instanceof Error ? e.message : e));
   }, []);
+  // Edits on these screens are saved to the on-device copy first (components/edits.ts).
+  const local = useLocalData();
+  const router = useRouter();
+  useEffect(() => {
+    if (!local?.db) return;
+    setLocalWriter({ db: local.db, userId: local.userId, feedDays: opts.feedDays, navigate: (href) => router.push(href) });
+    return () => setLocalWriter(null);
+  }, [local?.db, local?.userId, opts.feedDays, router]);
   const path = usePathname();
   const sp = useSearchParams();
   const frame = useLocal<Frame>(

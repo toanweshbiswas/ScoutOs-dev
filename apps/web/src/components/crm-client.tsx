@@ -6,7 +6,7 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore, useTransiti
 import {
   archivePeople, askNetwork, editGroup, findPeople, groupMembers, ignoreDuplicates, logout, mergeDuplicates, newGroup,
   reconnectDone, relatePeople, removeGroup, starPerson, syncNow, updatePrefs,
-} from "@/app/actions";
+} from "./edits";
 import type { AskAnswer } from "@/lib/ask";
 import type { PersonRef } from "@/lib/feed";
 import { toast, wakeAgent } from "./client";

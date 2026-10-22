@@ -1,8 +1,8 @@
 import Link from "./nav";
 import type { FieldName } from "@mesh/core";
 import { SIGNAL_LABEL } from "@mesh/core";
-import { refreshContact, removeNote, saveOverride } from "@/app/actions";
-import { Composer, EscBack, PersonActions } from "./client";
+import { refreshContact, saveOverride } from "@/app/actions";
+import { Composer, DeleteNote, EscBack, PersonActions } from "./client";
 import { OverrideForm } from "./forms";
 import { AddRelated, RemoveRelated } from "./crm-client";
 import { AppMark, Avatar, FounderTag, Icon, SignalBody, SourceChip, StrengthBadge, ago, agoText, dateRange, firstName, shortDate } from "./ui";
@@ -94,9 +94,7 @@ export function PersonMain({ p, ahead, tab, compose, remind }: { p: PersonPage; 
                   <span className="ic note">{Icon.note(11)}</span>
                   <span className="t">
                     You added a note
-                    <form action={removeNote.bind(null, e.id)} style={{ display: "inline" }}>
-                      <button className="del-note" title="Delete note">Delete</button>
-                    </form>
+                    <DeleteNote id={e.id} />
                   </span>
                   <span className="d">{shortDate(e.at)}</span>
                   <div className="note-text">{e.body}</div>

@@ -223,3 +223,14 @@ export interface NoteRow {
   createdAt: Date;
   person: PersonRef;
 }
+
+// The people picker (add to a group, related people): the starred with nothing typed, else best matches by name
+// first, then anyone the search finds.
+export function pickPeople(all: PersonRow[], q: string): PersonRef[] {
+  const t = q.trim().toLowerCase();
+  const ref = ({ id, name, avatarId }: PersonRow) => ({ id, name, avatarId });
+  if (!t) return all.filter((p) => p.starred).slice(0, 8).map(ref);
+  const byName = all.filter((p) => p.name.toLowerCase().includes(t));
+  const rest = byName.length >= 8 ? [] : searchPeople(all, t).filter((p) => !byName.includes(p));
+  return [...byName, ...rest].slice(0, 8).map(ref);
+}

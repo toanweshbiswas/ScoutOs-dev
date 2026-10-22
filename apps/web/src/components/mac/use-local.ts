@@ -10,7 +10,7 @@ import { useLocalData } from "../local-data";
 // inputs; null loads nothing.
 const results = new Map<string, unknown>();
 
-export function useLocal<T>(key: string | null, load: (db: PowerSyncDatabase) => Promise<T>, tables: string[], throttleMs = 500): T | undefined {
+export function useLocal<T>(key: string | null, load: (db: PowerSyncDatabase) => Promise<T>, tables: string[], throttleMs = 30): T | undefined {
   const local = useLocalData();
   const db = local?.db ?? null;
   const ready = Boolean(db) && Boolean(local?.hasCopy);

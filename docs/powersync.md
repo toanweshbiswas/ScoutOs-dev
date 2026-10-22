@@ -62,19 +62,38 @@ token or a token signed with another key is refused. `POWERSYNC_URL` is set loca
 
    then redeploy. `/api/powersync/jwks` starts answering and the dashboard shows the connection as healthy.
 
+## In the Mac app (stages 1–3, live)
+
+- **Local copy:** the window keeps the user's data in SQLite (`components/local-data.tsx`), opened at once from
+  disk and kept in sync in the background. The sidebar says where it stands (live, connecting, offline, edits
+  waiting to upload).
+- **One page, drawn on the Mac:** Home, People, a person, Notes, groups and Search are one page in the Mac app
+  (`app/mac`, served there by `src/proxy.ts`), drawn from the local copy (`components/mac/screens.tsx`,
+  `lib/local/*`). Links between them change the address in place (`components/nav.tsx`): no server trip,
+  ~10–50 ms per switch. Each screen is a pure model plus a shared view (`lib/feed-model.ts`,
+  `lib/people-model.ts`, `lib/person-model.ts`, `components/*-view.tsx`), so the server's version and the Mac's are
+  the same screen. `?source=server` forces the server's version of any page.
+- **Opens offline:** a service worker (`public/sw.js`, Mac app only) keeps the app page and code; with no network
+  it opens the kept page and every local screen works. Server-only pages (Settings, Runs, Ask, Admin) show a short
+  "needs the internet" page. Signing out deletes the local copy and the kept page.
+- **Edits saved on the Mac first:** stars, notes, reminders, keep-in-touch, done items, groups and their members,
+  related people, archive, hidden duplicates and preferences are written to the local copy (`lib/local/edits.ts`,
+  chosen by `components/edits.ts`), shown at once (~100 ms) and uploaded when online, oldest first, across
+  restarts. `POST /api/powersync/upload` (`lib/upload.ts`) applies each with the same checks as the website's own
+  edits (only the user's rows, only editable fields, valid values); one that can't apply is skipped so it can't
+  block the rest. **Newest change wins, per field:** every editable field records when it last changed
+  (`field_times`, migration 0020, stamped by a trigger for any write); an uploaded edit only changes a field if it
+  was made later than that (by the time it was made on the Mac, never later than now). Deletes always apply.
+- **Still online only:** adding someone by LinkedIn URL, editing profile fields, merging duplicates, fetch
+  controls (pause, sync now, daily limit, switch account) and Ask.
+
 ## The rest of the plan
 
-1. **Mac app local database:** the PowerSync client in the Mac app, syncing the user's bucket into SQLite.
-2. **Screens read locally:** one section at a time (People, person page, Home feed, Notes, Groups), the window's
-   pages query the local database instead of the server.
-3. **Offline edits:** stars, notes, groups, reminders, keep-in-touch and archive are written locally and queued;
-   `/api/powersync/upload` applies them with per-field "latest change wins" (using when the change was made,
-   not when it arrived), deletes win over older edits, and rejects anything outside the user's own data.
-4. **LinkedIn processing on the Mac:** the sync agent writes parsed connections and profiles into the local
+1. **LinkedIn processing on the Mac:** the sync agent writes parsed connections and profiles into the local
    database too, so they show instantly and upload in batches.
-5. **The website:** the same local database in the browser (PowerSync's web SDK), so the website is instant and
+2. **The website:** the same local database in the browser (PowerSync's web SDK), so the website is instant and
    works offline as well.
-6. **Automatic Mac app updates**, so every device understands the current data format.
+3. **Production PowerSync instance** before more users join (the current one is a Development instance).
 
 Phase 1 (already live) made the cloud side fast enough on its own: a page of 40 connections saves in about 15
 queries instead of ~1,000, photos follow separately, and the admin panel flags stuck syncs.

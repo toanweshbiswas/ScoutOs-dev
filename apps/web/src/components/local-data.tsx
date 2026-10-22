@@ -37,12 +37,37 @@ async function openLocal(userId: string): Promise<PowerSyncDatabase> {
         const { token, endpoint } = (await r.json()) as { token: string; endpoint: string };
         return { endpoint, token };
       },
-      // Edits made on this device are sent to the server in stage 3; until then nothing is written locally.
-      async uploadData() {},
+      // Edits made on this Mac (lib/local/edits.ts), oldest first, in batches; the server applies them and keeps the
+      // newest change to each field (app/api/powersync/upload). Until it answers they stay queued here, across
+      // restarts and while offline or signed out, and PowerSync tries again.
+      async uploadData(database) {
+        const batch = await database.getCrudBatch(200);
+        if (!batch) return;
+        const ops = batch.crud.map((e) => ({ op: e.op, table: e.table, id: e.id, data: e.opData, at: editTime(e.metadata) }));
+        const r = await fetch("/api/powersync/upload", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ ops }),
+          credentials: "same-origin",
+          signal: AbortSignal.timeout(30_000),
+        });
+        if (!r.ok) throw new Error(`upload ${r.status}`);
+        const res = (await r.json()) as { skipped?: { index: number; reason: string }[] };
+        for (const x of res.skipped ?? []) console.warn("[local data] an edit couldn't be saved:", ops[x.index]?.table, x.reason);
+        await batch.complete();
+      },
     })
     .catch((e) => console.warn("[local data] couldn't connect:", e instanceof Error ? e.message : e));
   return db;
 }
+
+const editTime = (metadata?: string) => {
+  try {
+    return metadata ? (JSON.parse(metadata) as { at?: string }).at : undefined;
+  } catch {
+    return undefined;
+  }
+};
 
 function localDatabase(userId: string): Promise<PowerSyncDatabase> {
   if (g.__sapienosLocal?.userId !== userId) {
@@ -63,12 +88,14 @@ export interface LocalState {
   hasCopy: boolean;
   progress: number | null; // 0..1 during the first download
   lastSyncedAt: Date | null;
+  pending: number; // edits made here, not uploaded yet
+  userId: string;
   db: PowerSyncDatabase | null;
 }
 const LocalContext = createContext<LocalState | null>(null);
 export const useLocalData = () => useContext(LocalContext);
 
-function describe(s: SyncStatus): Omit<LocalState, "db"> {
+function describe(s: SyncStatus): Omit<LocalState, "db" | "pending" | "userId"> {
   const base = { hasCopy: Boolean(s.hasSynced), lastSyncedAt: s.lastSyncedAt ?? null, progress: null };
   // A "download" with nothing to fetch is just the check after (re)connecting, not progress worth showing.
   const p = s.downloadProgress && s.downloadProgress.totalOperations > 0 ? s.downloadProgress : null;
@@ -80,16 +107,25 @@ function describe(s: SyncStatus): Omit<LocalState, "db"> {
 }
 
 export function LocalDataProvider({ userId, children }: { userId: string; children: React.ReactNode }) {
-  const [state, setState] = useState<LocalState>({ status: "starting", hasCopy: false, progress: null, lastSyncedAt: null, db: null });
+  const [state, setState] = useState<LocalState>({ status: "starting", hasCopy: false, progress: null, lastSyncedAt: null, pending: 0, userId, db: null });
   useEffect(() => {
     let off: (() => void) | undefined;
+    let timer: ReturnType<typeof setInterval> | undefined;
     let gone = false;
     localDatabase(userId)
       .then((db) => {
         if (gone) return;
-        const update = (s: SyncStatus) => setState({ ...describe(s), db });
+        const update = (s: SyncStatus) => setState((x) => ({ ...x, ...describe(s), userId, db }));
         update(db.currentStatus);
         off = db.registerListener({ statusChanged: update });
+        // How many edits are waiting to upload (shown in the status line).
+        const count = () =>
+          db
+            .getUploadQueueStats()
+            .then((q) => !gone && setState((x) => (x.pending === q.count ? x : { ...x, pending: q.count })))
+            .catch(() => {});
+        void count();
+        timer = setInterval(count, 2000);
       })
       .catch((e) => {
         console.warn("[local data] couldn't start:", e instanceof Error ? e.message : e);
@@ -98,6 +134,7 @@ export function LocalDataProvider({ userId, children }: { userId: string; childr
     return () => {
       gone = true;
       off?.();
+      clearInterval(timer);
     };
   }, [userId]);
   return <LocalContext.Provider value={state}>{children}</LocalContext.Provider>;
@@ -107,17 +144,18 @@ export function LocalDataProvider({ userId, children }: { userId: string; childr
 export function LocalDataStatus() {
   const s = useLocalData();
   if (!s) return null;
+  const edits = `${s.pending} ${s.pending === 1 ? "edit" : "edits"}`;
   const text =
-    s.status === "syncing"
-      ? s.progress !== null
-        ? `Saving to this Mac · ${Math.floor(s.progress * 100)}%`
-        : "Saving to this Mac…"
-      : s.status === "synced"
-        ? "Saved on this Mac · live"
-        : s.status === "offline"
-          ? "Offline · using the copy on this Mac"
-          : s.status === "connecting"
-            ? "Connecting… · using the copy on this Mac"
+    s.status === "offline" || s.status === "connecting"
+      ? `${s.status === "offline" ? "Offline" : "Connecting…"} · ${s.pending ? `${edits} saved here, uploading when online` : "using the copy on this Mac"}`
+      : s.status === "syncing"
+        ? s.progress !== null
+          ? `Saving to this Mac · ${Math.floor(s.progress * 100)}%`
+          : "Saving to this Mac…"
+        : s.status === "synced"
+          ? s.pending
+            ? `Saved on this Mac · uploading ${edits}`
+            : "Saved on this Mac · live"
           : s.status === "error"
             ? "Couldn't save a copy on this Mac"
             : "Preparing the copy on this Mac…";

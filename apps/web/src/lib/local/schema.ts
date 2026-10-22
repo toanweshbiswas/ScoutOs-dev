@@ -25,7 +25,7 @@ const contactGroupMembers = new Table(
     contact_id: column.text,
     user_id: column.text,
     added_at: column.text,
-  }, { indexes: {group_id: ["group_id"],contact_id: ["contact_id"]} },
+  }, { indexes: {group_id: ["group_id"],contact_id: ["contact_id"]}, trackMetadata: true },
 );
 
 const contactGroups = new Table(
@@ -36,7 +36,7 @@ const contactGroups = new Table(
     cadence_days: column.integer,
     created_at: column.text,
     updated_at: column.text,
-  },
+  }, { trackMetadata: true },
 );
 
 const contactLookups = new Table(
@@ -70,7 +70,7 @@ const contactNotes = new Table(
     body: column.text,
     created_at: column.text,
     updated_at: column.text,
-  }, { indexes: {contact_id: ["contact_id"]} },
+  }, { indexes: {contact_id: ["contact_id"]}, trackMetadata: true },
 );
 
 const contactProfileOverrides = new Table(
@@ -115,7 +115,7 @@ const contactRelations = new Table(
     a_id: column.text,
     b_id: column.text,
     created_at: column.text,
-  }, { indexes: {a_id: ["a_id"],b_id: ["b_id"]} },
+  }, { indexes: {a_id: ["a_id"],b_id: ["b_id"]}, trackMetadata: true },
 );
 
 const contactStatistics = new Table(
@@ -146,7 +146,7 @@ const contacts = new Table(
     starred_at: column.text,
     archived_reason: column.text,
     last_reconnected_at: column.text,
-  }, { indexes: {merged_into_id: ["merged_into_id"]} },
+  }, { indexes: {merged_into_id: ["merged_into_id"]}, trackMetadata: true },
 );
 
 const duplicateIgnores = new Table(
@@ -154,7 +154,7 @@ const duplicateIgnores = new Table(
     user_id: column.text,
     key: column.text,
     created_at: column.text,
-  },
+  }, { trackMetadata: true },
 );
 
 const enrichmentChangelog = new Table(
@@ -178,7 +178,7 @@ const feedItemState = new Table(
     user_id: column.text,
     key: column.text,
     done_at: column.text,
-  },
+  }, { trackMetadata: true },
 );
 
 const interactionParticipants = new Table(
@@ -270,7 +270,7 @@ const reconnectCadences = new Table(
     every_days: column.integer,
     created_at: column.text,
     updated_at: column.text,
-  }, { indexes: {contact_id: ["contact_id"]} },
+  }, { indexes: {contact_id: ["contact_id"]}, trackMetadata: true },
 );
 
 const refreshJobs = new Table(
@@ -293,7 +293,7 @@ const reminders = new Table(
     due_at: column.text,
     done_at: column.text,
     created_at: column.text,
-  }, { indexes: {contact_id: ["contact_id"]} },
+  }, { indexes: {contact_id: ["contact_id"]}, trackMetadata: true },
 );
 
 const socialEdges = new Table(
@@ -335,7 +335,7 @@ const userPrefs = new Table(
     reminder_time: column.text,
     updated_at: column.text,
     timezone: column.text,
-  },
+  }, { trackMetadata: true },
 );
 
 export const LocalSchema = new Schema({

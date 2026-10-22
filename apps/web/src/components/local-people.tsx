@@ -99,4 +99,4 @@ export function LocalPeopleList({
 }
 
 // Everyone, from the on-device copy; shared by People, Search and groups (one load, kept current).
-export const useLocalPeople = (feedDays: number) => useLocal(`people:${feedDays}`, (db) => loadPeopleLocal(db, feedDays), PEOPLE_TABLES, 800);
+export const useLocalPeople = (feedDays: number) => useLocal(`people:${feedDays}`, (db) => loadPeopleLocal(db, feedDays), PEOPLE_TABLES, 250);

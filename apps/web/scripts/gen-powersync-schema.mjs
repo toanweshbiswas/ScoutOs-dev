@@ -11,6 +11,14 @@ const ONLY = {
   refresh_jobs: ["contact_id", "lookup_id", "reason", "status", "priority", "attempts", "created_at", "finished_at"],
   avatars: ["user_id", "created_at"],
 };
+// Tables the Mac app edits on the device (lib/local/edits.ts): each write carries when it was made (_metadata), so
+// the server can keep the newest change to each field (app/api/powersync/upload).
+const EDITABLE = new Set([
+  "contacts", "contact_notes", "reminders", "reconnect_cadences", "feed_item_state", "contact_groups",
+  "contact_group_members", "contact_relations", "duplicate_ignores", "user_prefs",
+]);
+// Server-only bookkeeping, never needed on the device.
+const SKIP_COLUMNS = new Set(["field_times"]);
 const sqliteType = (t) =>
   ["smallint", "integer", "bigint", "boolean"].includes(t) ? "integer" : ["real", "double precision", "numeric"].includes(t) ? "real" : "text";
 
@@ -37,9 +45,12 @@ import { column, Schema, Table } from "@powersync/web";
 
 `;
 for (const t of tables) {
-  const list = cols.filter((c) => c.table_name === t && c.column_name !== "id" && (!ONLY[t] || ONLY[t].includes(c.column_name)));
+  const list = cols.filter((c) => c.table_name === t && c.column_name !== "id" && !SKIP_COLUMNS.has(c.column_name) && (!ONLY[t] || ONLY[t].includes(c.column_name)));
   const idx = indexesFor(t, list);
-  const opts = Object.keys(idx).length ? `, { indexes: ${JSON.stringify(idx).replace(/"([a-z_]+)":/g, "$1: ")} }` : "";
+  const parts = [];
+  if (Object.keys(idx).length) parts.push(`indexes: ${JSON.stringify(idx).replace(/"([a-z_]+)":/g, "$1: ")}`);
+  if (EDITABLE.has(t)) parts.push("trackMetadata: true");
+  const opts = parts.length ? `, { ${parts.join(", ")} }` : "";
   out += `const ${name(t)} = new Table(\n  {\n${list.map((c) => `    ${c.column_name}: column.${sqliteType(c.data_type)},`).join("\n")}\n  }${opts},\n);\n\n`;
 }
 out += `export const LocalSchema = new Schema({\n${tables.map((t) => `  ${t}: ${name(t)},`).join("\n")}\n});\nexport type LocalDatabase = (typeof LocalSchema)["types"];\n`;

@@ -1,9 +1,8 @@
 import { Suspense } from "react";
 import Link from "./nav";
-import { newGroup } from "@/app/actions";
 import { GROUP_COLORS, type GroupColor } from "@/lib/people-model";
 import type { ConnectedAccount } from "@/lib/feed";
-import { CollapseButton, NavLink, NavSearch, RestoreCollapsed, Toaster } from "./client";
+import { CollapseButton, NavLink, NavSearch, NewGroupButton, RestoreCollapsed, Toaster } from "./client";
 import { AccountMenu, CreateMenu, Shortcuts, WorkspaceMenu } from "./crm-client";
 import { LinkedInSignInBanner } from "./forms";
 import { LocalDataStatus } from "./local-data";
@@ -78,11 +77,7 @@ export function ShellView({
           </div>
           <div className="ghead">
             <span className="cap">Groups</span>
-            <form action={newGroup}>
-              <button className="ib" title="New group" aria-label="New group">
-                {Icon.plus(14)}
-              </button>
-            </form>
+            <NewGroupButton />
           </div>
           <div className="nlist">
             <NavLink href="/groups/starred" current={group === "starred"}>

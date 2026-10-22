@@ -17,7 +17,8 @@ import {
   updateGroup, type GroupColor, type Prefs,
 } from "@/lib/crm";
 import { ask, type AskAnswer } from "@/lib/ask";
-import { loadPeople, searchPeople, type PersonRef } from "@/lib/feed";
+import { loadPeople, type PersonRef } from "@/lib/feed";
+import { pickPeople } from "@/lib/people-model";
 
 export type FormState = { error?: string } | undefined;
 
@@ -295,12 +296,7 @@ export async function updatePrefs(p: Partial<Prefs>): Promise<FormState> {
 // The people picker (add to a group, related people): best matches by name first.
 export async function findPeople(q: string): Promise<PersonRef[]> {
   const { userId } = await currentUser();
-  const all = await loadPeople(userId);
-  const t = q.trim().toLowerCase();
-  if (!t) return all.filter((p) => p.starred).slice(0, 8).map(({ id, name, avatarId }) => ({ id, name, avatarId }));
-  const byName = all.filter((p) => p.name.toLowerCase().includes(t));
-  const rest = byName.length >= 8 ? [] : searchPeople(all, t).filter((p) => !byName.includes(p));
-  return [...byName, ...rest].slice(0, 8).map(({ id, name, avatarId }) => ({ id, name, avatarId }));
+  return pickPeople(await loadPeople(userId), q);
 }
 
 export async function askNetwork(question: string): Promise<AskAnswer | { error: string }> {

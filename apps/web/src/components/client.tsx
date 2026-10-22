@@ -4,7 +4,7 @@ import { useLinkStatus } from "next/link";
 import Link, { useRouter } from "./nav";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState, useSyncExternalStore, useTransition } from "react";
-import { keepInTouch, markDone, pauseFetching, remindIn, retryLinkedInNow, saveNote, starPerson, switchLinkedIn, syncNow } from "@/app/actions";
+import { keepInTouch, markDone, newGroup, pauseFetching, remindIn, removeNote, retryLinkedInNow, saveNote, starPerson, switchLinkedIn, syncNow } from "./edits";
 import { Icon } from "./ui";
 
 // ───────────── toast with undo ─────────────
@@ -556,6 +556,27 @@ export function SwitchAccountButton({ current }: { current: string | null }) {
       }}
     >
       {pending ? "Switching…" : "Switch LinkedIn account…"}
+    </button>
+  );
+}
+
+// The sidebar's "New group" button.
+export function NewGroupButton() {
+  const [pending, start] = useTransition();
+  return (
+    <button className="ib" title="New group" aria-label="New group" disabled={pending} onClick={() => start(() => newGroup())}>
+      {Icon.plus(14)}
+    </button>
+  );
+}
+
+// "Delete" on a note in someone's timeline.
+export function DeleteNote({ id }: { id: string }) {
+  const router = useRouter();
+  const [pending, start] = useTransition();
+  return (
+    <button className="del-note" title="Delete note" disabled={pending} onClick={() => start(async () => (await removeNote(id), router.refresh()))}>
+      Delete
     </button>
   );
 }
