@@ -4,6 +4,7 @@ import { HttpError } from "./http";
 import { memo } from "./memo";
 import { rebuildContactProfile } from "./profiles";
 import type { PersonRef, PersonRow } from "./feed";
+import { groupDuplicates, type DuplicateSet, type Strength } from "./people-model";
 
 // Groups, related people, network strength, reconnect suggestions, duplicates, archive and preferences.
 // Everything here is the user's own data; nothing calls LinkedIn.
@@ -154,20 +155,8 @@ export async function setRelated(userId: string, contactId: string, otherId: str
 
 // Mesh scores strength from emails, meetings and messages. This app only knows what you do here (stars,
 // notes, reminders, keep-in-touch rhythms, groups with a rhythm), so it scores those. The words say so in the UI.
-export type Strength = "high" | "medium" | "low";
+export { strengthOf, type Strength, type StrengthInputs } from "./people-model";
 
-export interface StrengthInputs {
-  starred: boolean;
-  recentNotes: number; // last 180 days
-  keep: boolean;
-  cadenceGroup: boolean;
-  reminder: boolean;
-}
-
-export function strengthOf(s: StrengthInputs): Strength {
-  const score = (s.starred ? 2 : 0) + Math.min(s.recentNotes, 3) + (s.keep ? 1 : 0) + (s.cadenceGroup ? 1 : 0) + (s.reminder ? 1 : 0);
-  return score >= 3 ? "high" : score >= 1 ? "medium" : "low";
-}
 
 export const STRENGTH_LABEL: Record<Strength, string> = { high: "High", medium: "Medium", low: "Low" };
 
@@ -212,45 +201,13 @@ export async function markReconnected(userId: string, contactIds: string[]) {
 
 // ───────────── duplicates ─────────────
 
-export interface DuplicateSet {
-  key: string;
-  people: PersonRow[];
-}
+export { nameKey, type DuplicateSet } from "./people-model";
 
-// "Rahul ." and "Rahul", "Manu Kumar Jain" and "Manu Jain", "Vimal Singh Singh Rathore" and "Vimal Rathore":
-// the same first and last word once punctuation, emoji, initials and repeated words are dropped.
-export function nameKey(name: string): string | null {
-  const words = name
-    .normalize("NFKD")
-    .toLowerCase()
-    .replace(/\(.*?\)|\[.*?\]/g, " ")
-    .split(/[\s,|·\-–—]+/)
-    .map((w) => w.replace(/[^\p{L}]/gu, ""))
-    .filter((w) => w.length > 1 && !["dr", "mr", "ms", "mrs", "ca", "cfa", "phd", "mba"].includes(w));
-  const uniq = words.filter((w, i) => words.indexOf(w) === i);
-  if (!uniq.length) return null;
-  return uniq.length === 1 ? uniq[0] : `${uniq[0]} ${uniq.at(-1)}`;
-}
 
 export async function findDuplicates(userId: string, people: PersonRow[]): Promise<DuplicateSet[]> {
   const d = await db();
   const ignored = new Set((await d.query<{ key: string }>("select key from duplicate_ignores where user_id = $1", [userId])).map((r) => r.key));
-  const by = new Map<string, PersonRow[]>();
-  for (const p of people) {
-    const k = nameKey(p.name);
-    // A lone first name is too weak to suggest on its own unless the whole name matches exactly.
-    if (!k) continue;
-    const key = k.includes(" ") ? k : `=${p.name.trim().toLowerCase().replace(/[^\p{L}\s]/gu, "").trim()}`;
-    by.set(key, [...(by.get(key) ?? []), p]);
-  }
-  const sets: DuplicateSet[] = [];
-  for (const group of by.values()) {
-    if (group.length < 2) continue;
-    const key = group.map((p) => p.id).sort().join(",");
-    if (ignored.has(key)) continue;
-    sets.push({ key, people: group });
-  }
-  return sets.sort((a, b) => b.people.length - a.people.length || a.people[0].name.localeCompare(b.people[0].name));
+  return groupDuplicates(people, ignored);
 }
 
 export async function ignoreDuplicate(userId: string, ids: string[]) {

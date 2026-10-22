@@ -54,6 +54,9 @@ function localDatabase(userId: string): Promise<PowerSyncDatabase> {
 
 export interface LocalState {
   status: "starting" | "syncing" | "synced" | "offline" | "error";
+  // A complete copy is on this device (from this or an earlier session), so screens can read it even while it
+  // checks for newer changes.
+  hasCopy: boolean;
   progress: number | null; // 0..1 during the first download
   lastSyncedAt: Date | null;
   db: PowerSyncDatabase | null;
@@ -62,15 +65,17 @@ const LocalContext = createContext<LocalState | null>(null);
 export const useLocalData = () => useContext(LocalContext);
 
 function describe(s: SyncStatus): Omit<LocalState, "db"> {
-  const p = s.downloadProgress;
-  if (s.downloadError && !s.connected) return { status: "error", progress: null, lastSyncedAt: s.lastSyncedAt ?? null };
-  if (!s.connected && !s.connecting) return { status: s.hasSynced ? "offline" : "starting", progress: null, lastSyncedAt: s.lastSyncedAt ?? null };
-  if (p || !s.hasSynced) return { status: "syncing", progress: p ? p.downloadedFraction : null, lastSyncedAt: s.lastSyncedAt ?? null };
-  return { status: "synced", progress: null, lastSyncedAt: s.lastSyncedAt ?? null };
+  const base = { hasCopy: Boolean(s.hasSynced), lastSyncedAt: s.lastSyncedAt ?? null, progress: null };
+  // A "download" with nothing to fetch is just the check after (re)connecting, not progress worth showing.
+  const p = s.downloadProgress && s.downloadProgress.totalOperations > 0 ? s.downloadProgress : null;
+  if (s.downloadError && !s.connected) return { ...base, status: s.hasSynced ? "offline" : "error" };
+  if (!s.connected && !s.connecting) return { ...base, status: s.hasSynced ? "offline" : "starting" };
+  if (!s.hasSynced || (p && p.downloadedFraction < 1)) return { ...base, status: "syncing", progress: p ? p.downloadedFraction : null };
+  return { ...base, status: "synced" };
 }
 
 export function LocalDataProvider({ userId, children }: { userId: string; children: React.ReactNode }) {
-  const [state, setState] = useState<LocalState>({ status: "starting", progress: null, lastSyncedAt: null, db: null });
+  const [state, setState] = useState<LocalState>({ status: "starting", hasCopy: false, progress: null, lastSyncedAt: null, db: null });
   useEffect(() => {
     let off: (() => void) | undefined;
     let gone = false;

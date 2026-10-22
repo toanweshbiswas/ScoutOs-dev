@@ -1,13 +1,5 @@
-import {
-  classifyChanges,
-  isFounderSignal,
-  looksLikeFounder,
-  type ChangeRow,
-  type EducationItem,
-  type Signal,
-  type SignalType,
-  type WorkItem,
-} from "@mesh/core";
+import { looksLikeFounder, type EducationItem, type Signal, type SignalType, type WorkItem } from "@mesh/core";
+import { buildPeople, signalsFrom, strengthOf, type ChangeBatch, type PersonRaw, type PersonRef, type PersonRow, type Strength } from "./people-model";
 import { cache } from "react";
 import { memo } from "./memo";
 import { db, one } from "./db";
@@ -15,7 +7,8 @@ import { nextRecheck, type RecheckTier } from "./recheck";
 import { clampDailyCap, paceLabel, settings } from "./settings";
 import { voyagerConfig } from "./linkedin";
 import { dayKey, startOfDay as zoneDayStart, storedTimeZone, userTimeZone } from "./time";
-import { strengthOf, type Strength } from "./crm";
+// The people list's model is shared with the Mac app's on-device copy (lib/local/people.ts).
+export { lastName, type PersonRef, type PersonRow } from "./people-model";
 
 // Read models for the SapienOs UI: the Home feed, People, Search, a person's page and the
 // run panel. Everything is derived from what the sync already records; nothing here calls LinkedIn.
@@ -23,25 +16,12 @@ import { strengthOf, type Strength } from "./crm";
 export type FeedFilter = "all" | SignalType | "new" | "founder";
 export const FEED_FILTERS: FeedFilter[] = ["all", "headline", "job", "left", "promo", "new", "founder"];
 
-export interface PersonRef {
-  id: string;
-  name: string;
-  avatarId: string | null;
-}
 
 export type FeedItem =
   | { key: string; kind: "signal"; at: Date; done: boolean; person: PersonRef & { location: string | null }; signal: Signal; founder: boolean }
   | { key: string; kind: "new"; at: Date; done: boolean; people: PersonRef[] };
 
 
-interface Batch {
-  contact_id: string;
-  at: Date;
-  name: string | null;
-  avatar_id: string | null;
-  location: string | null;
-  rows: ChangeRow[];
-}
 
 // Cached per request: the nav, the page and the run panel all read the same feed.
 export const loadFeed = cache((userId: string): Promise<FeedItem[]> => memo(`feed:${userId}`, () => loadFeedUncached(userId)));
@@ -49,7 +29,7 @@ export const loadFeed = cache((userId: string): Promise<FeedItem[]> => memo(`fee
 async function loadFeedUncached(userId: string): Promise<FeedItem[]> {
   const d = await db();
   // One refresh of one person writes all its changes in the same minute: that's one feed card.
-  const batches = await d.query<Batch>(
+  const batches = await d.query<ChangeBatch>(
     `select c.contact_id, max(c.created_at) as at, p.display_name as name, p.avatar_id, p.location,
             json_agg(json_build_object('field_name', c.field_name, 'kind', c.kind, 'old_value', c.old_value, 'new_value', c.new_value)) as rows
        from enrichment_changelog c
@@ -76,21 +56,7 @@ async function loadFeedUncached(userId: string): Promise<FeedItem[]> {
     (await d.query<{ key: string }>("select key from feed_item_state where user_id = $1", [userId])).map((r) => r.key),
   );
 
-  const items: FeedItem[] = [];
-  for (const b of batches) {
-    const signal = classifyChanges(b.rows);
-    if (!signal) continue;
-    const key = `c:${b.contact_id}:${new Date(b.at).toISOString().slice(0, 16)}`;
-    items.push({
-      key,
-      kind: "signal",
-      at: new Date(b.at),
-      done: doneKeys.has(key),
-      person: { id: b.contact_id, name: b.name ?? "Unnamed", avatarId: b.avatar_id, location: b.location },
-      signal,
-      founder: isFounderSignal(signal),
-    });
-  }
+  const items: FeedItem[] = signalsFrom(batches).map((i) => ({ ...i, kind: "signal" as const, done: doneKeys.has(i.key) }));
   for (const f of fresh) {
     const key = `n:${f.day}`;
     items.push({ key, kind: "new", at: new Date(f.at), done: doneKeys.has(key), people: f.people });
@@ -111,20 +77,6 @@ export function feedCounts(items: FeedItem[]): Record<FeedFilter, number> {
 
 // ───────────── people & search ─────────────
 
-export interface PersonRow extends PersonRef {
-  headline: string | null;
-  location: string | null;
-  starred: boolean;
-  founder: boolean;
-  lastSignalAt: Date | null;
-  fetched: boolean;
-  hasNotes: boolean;
-  signalTypes: SignalType[];
-  skills: string[];
-  strength: Strength;
-  createdAt: Date;
-  hay: string;
-}
 
 export type PeopleTab = "all" | "founder" | "starred";
 
@@ -162,24 +114,7 @@ export const loadNavCounts = cache((userId: string): Promise<NavCounts> =>
 async function loadPeopleUncached(userId: string): Promise<PersonRow[]> {
   const d = await db();
   const [rows, feed] = await Promise.all([
-    d.query<{
-      id: string;
-      name: string | null;
-      slug: string | null;
-      headline: string | null;
-      location: string | null;
-      avatar_id: string | null;
-      starred: boolean;
-      fetched: boolean;
-      has_notes: boolean;
-      work: WorkItem[] | null;
-      skills: string[] | null;
-      recent_notes: number;
-      keep: boolean;
-      cadence_group: boolean;
-      reminder: boolean;
-      created_at: Date;
-    }>(
+    d.query<PersonRaw>(
       `select c.id, p.display_name as name, p.headline, p.location, p.avatar_id, c.starred_at is not null as starred,
               p.linkedin_fetched_at is not null as fetched, p.work_history as work, c.created_at,
               (nn.contact_id is not null) as has_notes, coalesce(nn.recent, 0)::int as recent_notes, li.match_key as slug, sk.value as skills,
@@ -203,45 +138,9 @@ async function loadPeopleUncached(userId: string): Promise<PersonRow[]> {
     ),
     loadFeed(userId),
   ]);
-  const bySignal = new Map<string, { at: Date; founder: boolean; types: SignalType[] }>();
-  for (const i of feed) {
-    if (i.kind !== "signal") continue;
-    const cur = bySignal.get(i.person.id);
-    bySignal.set(i.person.id, {
-      at: cur && cur.at > i.at ? cur.at : i.at,
-      founder: Boolean(cur?.founder) || i.founder,
-      types: [...(cur?.types ?? []), i.signal.type],
-    });
-  }
-  return rows
-    .map((r) => {
-      const s = bySignal.get(r.id);
-      const name = r.name ?? r.slug ?? "Unnamed";
-      const work = (r.work ?? []).map((w) => `${w.role ?? ""} ${w.company}`).join(" ");
-      const skills = r.skills ?? [];
-      return {
-        id: r.id,
-        name,
-        avatarId: r.avatar_id,
-        headline: r.headline,
-        location: r.location,
-        starred: r.starred,
-        founder: Boolean(s?.founder) || looksLikeFounder(r.headline),
-        lastSignalAt: s?.at ?? null,
-        fetched: r.fetched,
-        hasNotes: r.has_notes,
-        signalTypes: s?.types ?? [],
-        skills,
-        strength: strengthOf({ starred: r.starred, recentNotes: r.recent_notes, keep: r.keep, cadenceGroup: r.cadence_group, reminder: r.reminder }),
-        createdAt: new Date(r.created_at),
-        hay: `${name} ${r.headline ?? ""} ${work} ${r.location ?? ""} ${skills.join(" ")}`.toLowerCase(),
-      };
-    })
-    .sort((a, b) => lastName(a.name).localeCompare(lastName(b.name)) || a.name.localeCompare(b.name));
+  return buildPeople(rows, feed.filter((i) => i.kind === "signal"));
 }
 
-// The last word with a letter in it: "Riya Kapoor ." sorts under K, not under ".".
-export const lastName = (n: string) => n.trim().split(/\s+/).filter((w) => /\p{L}/u.test(w)).at(-1) ?? n;
 
 export function peopleTab(rows: PersonRow[], tab: PeopleTab) {
   if (tab === "founder") return rows.filter((r) => r.founder);

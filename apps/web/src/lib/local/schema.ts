@@ -3,288 +3,340 @@
 // has two parts get it built in powersync/sync-streams.yaml. Times and JSON arrive as text, true/false as 0/1.
 import { column, Schema, Table } from "@powersync/web";
 
-const askHistory = new Table({
-  user_id: column.text,
-  question: column.text,
-  answer: column.text,
-  created_at: column.text,
-});
+const askHistory = new Table(
+  {
+    user_id: column.text,
+    question: column.text,
+    answer: column.text,
+    created_at: column.text,
+  },
+);
 
-const avatars = new Table({
-  user_id: column.text,
-  created_at: column.text,
-});
+const avatars = new Table(
+  {
+    user_id: column.text,
+    created_at: column.text,
+  },
+);
 
-const contactGroupMembers = new Table({
-  group_id: column.text,
-  contact_id: column.text,
-  user_id: column.text,
-  added_at: column.text,
-});
+const contactGroupMembers = new Table(
+  {
+    group_id: column.text,
+    contact_id: column.text,
+    user_id: column.text,
+    added_at: column.text,
+  }, { indexes: {group_id: ["group_id"],contact_id: ["contact_id"]} },
+);
 
-const contactGroups = new Table({
-  user_id: column.text,
-  name: column.text,
-  color: column.text,
-  cadence_days: column.integer,
-  created_at: column.text,
-  updated_at: column.text,
-});
+const contactGroups = new Table(
+  {
+    user_id: column.text,
+    name: column.text,
+    color: column.text,
+    cadence_days: column.integer,
+    created_at: column.text,
+    updated_at: column.text,
+  },
+);
 
-const contactLookups = new Table({
-  user_id: column.text,
-  contact_id: column.text,
-  lookup_id: column.text,
-  source: column.text,
-  is_primary: column.integer,
-  label: column.text,
-  created_at: column.text,
-  updated_at: column.text,
-});
+const contactLookups = new Table(
+  {
+    user_id: column.text,
+    contact_id: column.text,
+    lookup_id: column.text,
+    source: column.text,
+    is_primary: column.integer,
+    label: column.text,
+    created_at: column.text,
+    updated_at: column.text,
+  }, { indexes: {contact_id: ["contact_id"],lookup_id: ["lookup_id"]} },
+);
 
-const contactNews = new Table({
-  user_id: column.text,
-  contact_id: column.text,
-  article_id: column.text,
-  matched_on: column.text,
-  dismissed_at: column.text,
-  created_at: column.text,
-});
+const contactNews = new Table(
+  {
+    user_id: column.text,
+    contact_id: column.text,
+    article_id: column.text,
+    matched_on: column.text,
+    dismissed_at: column.text,
+    created_at: column.text,
+  }, { indexes: {contact_id: ["contact_id"],article_id: ["article_id"]} },
+);
 
-const contactNotes = new Table({
-  user_id: column.text,
-  contact_id: column.text,
-  body: column.text,
-  created_at: column.text,
-  updated_at: column.text,
-});
+const contactNotes = new Table(
+  {
+    user_id: column.text,
+    contact_id: column.text,
+    body: column.text,
+    created_at: column.text,
+    updated_at: column.text,
+  }, { indexes: {contact_id: ["contact_id"]} },
+);
 
-const contactProfileOverrides = new Table({
-  user_id: column.text,
-  contact_id: column.text,
-  field_name: column.text,
-  value: column.text,
-  created_at: column.text,
-  updated_at: column.text,
-});
+const contactProfileOverrides = new Table(
+  {
+    user_id: column.text,
+    contact_id: column.text,
+    field_name: column.text,
+    value: column.text,
+    created_at: column.text,
+    updated_at: column.text,
+  }, { indexes: {contact_id: ["contact_id"]} },
+);
 
-const contactProfiles = new Table({
-  contact_id: column.text,
-  user_id: column.text,
-  first_name: column.text,
-  last_name: column.text,
-  display_name: column.text,
-  headline: column.text,
-  location: column.text,
-  bio: column.text,
-  birthday: column.text,
-  work_history: column.text,
-  education: column.text,
-  websites: column.text,
-  social_links: column.text,
-  current_company: column.text,
-  avatar_id: column.text,
-  field_sources: column.text,
-  linkedin_fetched_at: column.text,
-  linkedin_partial: column.integer,
-  search: column.text,
-  updated_at: column.text,
-});
+const contactProfiles = new Table(
+  {
+    contact_id: column.text,
+    user_id: column.text,
+    first_name: column.text,
+    last_name: column.text,
+    display_name: column.text,
+    headline: column.text,
+    location: column.text,
+    bio: column.text,
+    birthday: column.text,
+    work_history: column.text,
+    education: column.text,
+    websites: column.text,
+    social_links: column.text,
+    current_company: column.text,
+    avatar_id: column.text,
+    field_sources: column.text,
+    linkedin_fetched_at: column.text,
+    linkedin_partial: column.integer,
+    search: column.text,
+    updated_at: column.text,
+  }, { indexes: {contact_id: ["contact_id"],avatar_id: ["avatar_id"]} },
+);
 
-const contactRelations = new Table({
-  user_id: column.text,
-  a_id: column.text,
-  b_id: column.text,
-  created_at: column.text,
-});
+const contactRelations = new Table(
+  {
+    user_id: column.text,
+    a_id: column.text,
+    b_id: column.text,
+    created_at: column.text,
+  }, { indexes: {a_id: ["a_id"],b_id: ["b_id"]} },
+);
 
-const contactStatistics = new Table({
-  contact_id: column.text,
-  user_id: column.text,
-  email_count: column.integer,
-  event_count: column.integer,
-  message_days: column.integer,
-  call_count: column.integer,
-  total_minutes: column.real,
-  first_interaction_at: column.text,
-  last_interaction_at: column.text,
-  next_event_at: column.text,
-  score: column.real,
-  bucket: column.text,
-  updated_at: column.text,
-});
+const contactStatistics = new Table(
+  {
+    contact_id: column.text,
+    user_id: column.text,
+    email_count: column.integer,
+    event_count: column.integer,
+    message_days: column.integer,
+    call_count: column.integer,
+    total_minutes: column.real,
+    first_interaction_at: column.text,
+    last_interaction_at: column.text,
+    next_event_at: column.text,
+    score: column.real,
+    bucket: column.text,
+    updated_at: column.text,
+  }, { indexes: {contact_id: ["contact_id"]} },
+);
 
-const contacts = new Table({
-  user_id: column.text,
-  archived_at: column.text,
-  merged_into_id: column.text,
-  created_at: column.text,
-  updated_at: column.text,
-  starred_at: column.text,
-  archived_reason: column.text,
-  last_reconnected_at: column.text,
-});
+const contacts = new Table(
+  {
+    user_id: column.text,
+    archived_at: column.text,
+    merged_into_id: column.text,
+    created_at: column.text,
+    updated_at: column.text,
+    starred_at: column.text,
+    archived_reason: column.text,
+    last_reconnected_at: column.text,
+  }, { indexes: {merged_into_id: ["merged_into_id"]} },
+);
 
-const duplicateIgnores = new Table({
-  user_id: column.text,
-  key: column.text,
-  created_at: column.text,
-});
+const duplicateIgnores = new Table(
+  {
+    user_id: column.text,
+    key: column.text,
+    created_at: column.text,
+  },
+);
 
-const enrichmentChangelog = new Table({
-  user_id: column.text,
-  contact_id: column.text,
-  lookup_id: column.text,
-  field_name: column.text,
-  source: column.text,
-  composite_key: column.text,
-  old_value: column.text,
-  new_value: column.text,
-  kind: column.text,
-  is_notable: column.integer,
-  created_at: column.text,
-});
+const enrichmentChangelog = new Table(
+  {
+    user_id: column.text,
+    contact_id: column.text,
+    lookup_id: column.text,
+    field_name: column.text,
+    source: column.text,
+    composite_key: column.text,
+    old_value: column.text,
+    new_value: column.text,
+    kind: column.text,
+    is_notable: column.integer,
+    created_at: column.text,
+  }, { indexes: {contact_id: ["contact_id"],lookup_id: ["lookup_id"],created_at: ["created_at"]} },
+);
 
-const feedItemState = new Table({
-  user_id: column.text,
-  key: column.text,
-  done_at: column.text,
-});
+const feedItemState = new Table(
+  {
+    user_id: column.text,
+    key: column.text,
+    done_at: column.text,
+  },
+);
 
-const interactionParticipants = new Table({
-  interaction_id: column.text,
-  lookup_id: column.text,
-  user_id: column.text,
-  role: column.text,
-});
+const interactionParticipants = new Table(
+  {
+    interaction_id: column.text,
+    lookup_id: column.text,
+    user_id: column.text,
+    role: column.text,
+  }, { indexes: {interaction_id: ["interaction_id"],lookup_id: ["lookup_id"]} },
+);
 
-const interactions = new Table({
-  user_id: column.text,
-  channel: column.text,
-  occurred_at: column.text,
-  duration_minutes: column.real,
-  source: column.text,
-  external_id: column.text,
-  created_at: column.text,
-});
+const interactions = new Table(
+  {
+    user_id: column.text,
+    channel: column.text,
+    occurred_at: column.text,
+    duration_minutes: column.real,
+    source: column.text,
+    external_id: column.text,
+    created_at: column.text,
+  }, { indexes: {external_id: ["external_id"]} },
+);
 
-const linkedinAccounts = new Table({
-  user_id: column.text,
-  member_id: column.text,
-  status: column.text,
-  paused_until: column.text,
-  connections_total: column.integer,
-  connections_fetched: column.integer,
-  last_connections_sync_at: column.text,
-  profiles_fetched_today: column.integer,
-  daily_cap: column.integer,
-  cap_day: column.text,
-  updated_at: column.text,
-  last_lease_at: column.text,
-  consecutive_rate_limits: column.integer,
-  connections_cursor: column.integer,
-  connections_sync_started_at: column.text,
-  connections_sync_requested: column.integer,
-  connections_pages_today: column.integer,
-  connections_new_last_sync: column.integer,
-  auto_refresh_profiles: column.integer,
-  user_paused: column.integer,
-  last_recheck_plan_at: column.text,
-  bound_member_id: column.text,
-  bound_slug: column.text,
-  bound_name: column.text,
-  bound_at: column.text,
-  rejected_member_id: column.text,
-  rejected_slug: column.text,
-  last_connections_page_at: column.text,
-});
+const linkedinAccounts = new Table(
+  {
+    user_id: column.text,
+    member_id: column.text,
+    status: column.text,
+    paused_until: column.text,
+    connections_total: column.integer,
+    connections_fetched: column.integer,
+    last_connections_sync_at: column.text,
+    profiles_fetched_today: column.integer,
+    daily_cap: column.integer,
+    cap_day: column.text,
+    updated_at: column.text,
+    last_lease_at: column.text,
+    consecutive_rate_limits: column.integer,
+    connections_cursor: column.integer,
+    connections_sync_started_at: column.text,
+    connections_sync_requested: column.integer,
+    connections_pages_today: column.integer,
+    connections_new_last_sync: column.integer,
+    auto_refresh_profiles: column.integer,
+    user_paused: column.integer,
+    last_recheck_plan_at: column.text,
+    bound_member_id: column.text,
+    bound_slug: column.text,
+    bound_name: column.text,
+    bound_at: column.text,
+    rejected_member_id: column.text,
+    rejected_slug: column.text,
+    last_connections_page_at: column.text,
+  }, { indexes: {member_id: ["member_id"],bound_member_id: ["bound_member_id"],rejected_member_id: ["rejected_member_id"]} },
+);
 
-const lookupEnrichment = new Table({
-  user_id: column.text,
-  lookup_id: column.text,
-  field_name: column.text,
-  value: column.text,
-  source: column.text,
-  priority: column.integer,
-  ordinal: column.integer,
-  composite_key: column.text,
-  fetched_at: column.text,
-  created_at: column.text,
-  updated_at: column.text,
-});
+const lookupEnrichment = new Table(
+  {
+    user_id: column.text,
+    lookup_id: column.text,
+    field_name: column.text,
+    value: column.text,
+    source: column.text,
+    priority: column.integer,
+    ordinal: column.integer,
+    composite_key: column.text,
+    fetched_at: column.text,
+    created_at: column.text,
+    updated_at: column.text,
+  }, { indexes: {lookup_id: ["lookup_id"],lookup_id_field_name: ["lookup_id","field_name"]} },
+);
 
-const lookups = new Table({
-  user_id: column.text,
-  type: column.text,
-  value: column.text,
-  match_key: column.text,
-  linkedin_member_id: column.text,
-  created_at: column.text,
-  updated_at: column.text,
-});
+const lookups = new Table(
+  {
+    user_id: column.text,
+    type: column.text,
+    value: column.text,
+    match_key: column.text,
+    linkedin_member_id: column.text,
+    created_at: column.text,
+    updated_at: column.text,
+  }, { indexes: {linkedin_member_id: ["linkedin_member_id"]} },
+);
 
-const reconnectCadences = new Table({
-  contact_id: column.text,
-  user_id: column.text,
-  every_days: column.integer,
-  created_at: column.text,
-  updated_at: column.text,
-});
+const reconnectCadences = new Table(
+  {
+    contact_id: column.text,
+    user_id: column.text,
+    every_days: column.integer,
+    created_at: column.text,
+    updated_at: column.text,
+  }, { indexes: {contact_id: ["contact_id"]} },
+);
 
-const refreshJobs = new Table({
-  contact_id: column.text,
-  lookup_id: column.text,
-  reason: column.text,
-  status: column.text,
-  attempts: column.integer,
-  created_at: column.text,
-  finished_at: column.text,
-  priority: column.integer,
-});
+const refreshJobs = new Table(
+  {
+    contact_id: column.text,
+    lookup_id: column.text,
+    reason: column.text,
+    status: column.text,
+    attempts: column.integer,
+    created_at: column.text,
+    finished_at: column.text,
+    priority: column.integer,
+  }, { indexes: {contact_id: ["contact_id"],lookup_id: ["lookup_id"]} },
+);
 
-const reminders = new Table({
-  user_id: column.text,
-  contact_id: column.text,
-  due_at: column.text,
-  done_at: column.text,
-  created_at: column.text,
-});
+const reminders = new Table(
+  {
+    user_id: column.text,
+    contact_id: column.text,
+    due_at: column.text,
+    done_at: column.text,
+    created_at: column.text,
+  }, { indexes: {contact_id: ["contact_id"]} },
+);
 
-const socialEdges = new Table({
-  user_id: column.text,
-  lookup_id: column.text,
-  platform: column.text,
-  is_connection: column.integer,
-  is_follower: column.integer,
-  is_following: column.integer,
-  connected_at: column.text,
-  follower_count: column.integer,
-  updated_at: column.text,
-});
+const socialEdges = new Table(
+  {
+    user_id: column.text,
+    lookup_id: column.text,
+    platform: column.text,
+    is_connection: column.integer,
+    is_follower: column.integer,
+    is_following: column.integer,
+    connected_at: column.text,
+    follower_count: column.integer,
+    updated_at: column.text,
+  }, { indexes: {lookup_id: ["lookup_id"],connected_at: ["connected_at"]} },
+);
 
-const socialPosts = new Table({
-  user_id: column.text,
-  author_lookup_id: column.text,
-  platform: column.text,
-  remote_id: column.text,
-  content: column.text,
-  url: column.text,
-  likes: column.integer,
-  shares: column.integer,
-  replies: column.integer,
-  is_relevant: column.integer,
-  posted_at: column.text,
-  created_at: column.text,
-});
+const socialPosts = new Table(
+  {
+    user_id: column.text,
+    author_lookup_id: column.text,
+    platform: column.text,
+    remote_id: column.text,
+    content: column.text,
+    url: column.text,
+    likes: column.integer,
+    shares: column.integer,
+    replies: column.integer,
+    is_relevant: column.integer,
+    posted_at: column.text,
+    created_at: column.text,
+  }, { indexes: {author_lookup_id: ["author_lookup_id"],remote_id: ["remote_id"]} },
+);
 
-const userPrefs = new Table({
-  user_id: column.text,
-  show_notes: column.integer,
-  show_founder_watch: column.integer,
-  reminder_time: column.text,
-  updated_at: column.text,
-  timezone: column.text,
-});
+const userPrefs = new Table(
+  {
+    user_id: column.text,
+    show_notes: column.integer,
+    show_founder_watch: column.integer,
+    reminder_time: column.text,
+    updated_at: column.text,
+    timezone: column.text,
+  },
+);
 
 export const LocalSchema = new Schema({
   ask_history: askHistory,
