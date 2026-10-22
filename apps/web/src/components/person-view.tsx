@@ -6,7 +6,8 @@ import { refreshContact, saveOverride } from "@/app/actions";
 import { Composer, DeleteNote, EscBack, PersonActions } from "./client";
 import { OverrideForm } from "./forms";
 import { AddRelated, RemoveRelated } from "./crm-client";
-import { AppMark, Avatar, FounderTag, Icon, SignalBody, SourceChip, StrengthBadge, ago, agoText, dateRange, firstName, shortDate } from "./ui";
+import { AppMark, Avatar, FounderTag, Icon, SignalBody, SourceChip, StrengthBadge, ago, agoText, dateRange, firstName, monthYear, shortDate } from "./ui";
+import { betweenRoles } from "@mesh/core";
 import { GROUP_COLORS, type GroupColor } from "@/lib/people-model";
 import type { PersonPage } from "@/lib/person-model";
 import { MAP_H, MAP_W, placeOf, project, worldLand } from "@/lib/geo";
@@ -24,6 +25,8 @@ export function PersonPanelView({ p, mode }: { p: PersonPage | null; mode: "prev
 export function PersonMain({ p, ahead, tab, compose, remind }: { p: PersonPage; ahead: number | null; tab: "timeline" | "about"; compose?: boolean; remind?: boolean }) {
   const pending = p.job?.status === "queued" || p.job?.status === "leased";
   const founder = p.signals.some((s) => s.founder);
+  // Every role on a complete profile has ended, nothing new listed (@mesh/core betweenRoles).
+  const between = p.fetchedAt && !p.partial ? betweenRoles(p.work, p.headline) : null;
   const first = firstName(p.name);
   return (
     <>
@@ -49,7 +52,12 @@ export function PersonMain({ p, ahead, tab, compose, remind }: { p: PersonPage; 
           {p.location && <span className="cap">{p.location}</span>}
           <span className="tag auto" title="Kept up to date from LinkedIn">{Icon.keep(10)} Auto</span>{" "}
           {p.archived && <span className="tag">Archived</span>}{" "}
-          {founder && <FounderTag />} {p.starred && <span className="tag blue">★ Starred</span>}{" "}
+          {founder && <FounderTag />} {between && (
+            <span className="tag" title={`Left ${between.company}${between.end ? ` · ${monthYear(between.end)}` : ""}; ${between.onBreak ? "on a career break" : "nothing new listed"}`}>
+              Between roles
+            </span>
+          )}{" "}
+          {p.starred && <span className="tag blue">★ Starred</span>}{" "}
           {p.keepEveryDays && <span className="tag blue">Every {p.keepEveryDays} days</span>}{" "}
           {p.reminder && <span className="tag">Remind {shortDate(p.reminder.dueAt)}</span>}
         </div>

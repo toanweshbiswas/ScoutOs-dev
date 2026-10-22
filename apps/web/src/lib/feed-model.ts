@@ -1,4 +1,4 @@
-import { looksLikeFounder, type SignalType } from "@mesh/core";
+import { betweenRoles, looksLikeFounder, type SignalType, type WorkItem } from "@mesh/core";
 import { signalsFrom, type ChangeBatch, type PersonRef, type PersonSignal } from "./people-model";
 import { fmtWhen } from "./zone";
 
@@ -46,14 +46,18 @@ export interface NavCounts {
   people: number;
   starred: number;
   founders: number;
+  between: number; // between roles (@mesh/core betweenRoles)
 }
 
-export function navCounts(rows: { id: string; headline: string | null; starred: boolean }[], feed: FeedItem[]): NavCounts {
+// `work` is only sent for complete profiles that may be between roles (the query leaves out anyone with a current
+// job); the rule itself is betweenRoles, as in the people list.
+export function navCounts(rows: { id: string; headline: string | null; starred: boolean; work: WorkItem[] | null }[], feed: FeedItem[]): NavCounts {
   const founderSignal = new Set(feed.flatMap((i) => (i.kind === "signal" && i.founder ? [i.person.id] : [])));
   return {
     people: rows.length,
     starred: rows.filter((r) => r.starred).length,
     founders: rows.filter((r) => founderSignal.has(r.id) || looksLikeFounder(r.headline)).length,
+    between: rows.filter((r) => r.work && betweenRoles(r.work, r.headline)).length,
   };
 }
 

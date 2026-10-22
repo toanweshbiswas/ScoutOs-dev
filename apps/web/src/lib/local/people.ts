@@ -29,7 +29,7 @@ export const PEOPLE_TABLES = [
 
 const PEOPLE_SQL = `
   select c.id, p.display_name as name, p.headline, p.location, p.avatar_id,
-         (c.starred_at is not null) as starred, (p.linkedin_fetched_at is not null) as fetched, p.work_history as work, c.created_at,
+         (c.starred_at is not null) as starred, (p.linkedin_fetched_at is not null) as fetched, p.linkedin_partial as partial, p.work_history as work, c.created_at,
          (nn.contact_id is not null) as has_notes, coalesce(nn.recent, 0) as recent_notes, li.match_key as slug, sk.value as skills,
          (rc.contact_id is not null) as keep, (cg.contact_id is not null) as cadence_group, (rm.contact_id is not null) as reminder
     from contacts c
@@ -91,6 +91,7 @@ export async function loadPeopleLocal(db: PowerSyncDatabase, feedDays: number): 
     avatar_id: (r.avatar_id as string | null) ?? null,
     starred: Boolean(r.starred),
     fetched: Boolean(r.fetched),
+    partial: r.partial === 1 || r.partial === true || r.partial === "1" || r.partial === "true",
     has_notes: Boolean(r.has_notes),
     work: json<WorkItem[]>(r.work),
     skills: json<string[]>(r.skills),

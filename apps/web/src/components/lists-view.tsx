@@ -3,7 +3,7 @@ import { CollapseButton, RowLink, SearchForm } from "./client";
 import { BulkBar, GroupAddPeople, GroupCadence, GroupColors, GroupDelete, GroupMemberRemove, GroupName, SortMenu } from "./crm-client";
 import { FeedList } from "./feed-list";
 import { PersonRowView, SORTS, parseSort, sortPeople } from "./people";
-import { Avatar, Icon, ago } from "./ui";
+import { Avatar, Icon, ago, monthYear } from "./ui";
 import type { FeedItem } from "@/lib/feed-model";
 import { CADENCES, GROUP_COLORS, searchPeople, type GroupColor, type NoteRow, type PersonRow } from "@/lib/people-model";
 import { withSel } from "@/lib/urls";
@@ -62,6 +62,7 @@ const TIPS: [string, string][] = [
   ["headline", "Changed their headline"],
   ["[swiggy zepto]", "Use [ ] to match either word"],
   ["notes", "People you've written a note about"],
+  ["between", "Left their last role, nothing new listed"],
   ["-accel", "Put - before a word to exclude it"],
 ];
 
@@ -139,8 +140,9 @@ export interface GroupModel {
   sel?: string;
 }
 
-// One group, like Mesh: its people (or, on Highlights, the feed for just them). Starred and Founder watch are
-// built in; anything else is one of the user's groups, or null when there's no such group.
+// One group, like Mesh: its people (or, on Highlights, the feed for just them). Starred, Founder watch and Between
+// roles are built in; anything else is one of the user's groups, or null when there's no such group.
+export const BUILT_IN_GROUPS = ["starred", "founder", "between"];
 export function groupModel(x: {
   id: string;
   people: PersonRow[];
@@ -153,11 +155,22 @@ export function groupModel(x: {
   edit?: string;
 }): GroupModel | null {
   const group = x.groups.find((g) => g.id === x.id);
-  if (x.id !== "starred" && x.id !== "founder" && !group) return null;
-  const members = x.id === "starred" ? x.people.filter((p) => p.starred) : x.id === "founder" ? x.people.filter((p) => p.founder) : x.people.filter((p) => x.memberIds?.has(p.id));
+  if (!BUILT_IN_GROUPS.includes(x.id) && !group) return null;
+  const members =
+    x.id === "starred"
+      ? x.people.filter((p) => p.starred)
+      : x.id === "founder"
+        ? x.people.filter((p) => p.founder)
+        : x.id === "between"
+          ? x.people.filter((p) => p.between)
+          : x.people.filter((p) => x.memberIds?.has(p.id));
   const view = x.view === "highlights" ? "highlights" : "people";
   const sort = parseSort(x.sort);
-  const list = sortPeople(members, sort);
+  // Between roles lists whoever left most recently first, unless another order is picked.
+  const list =
+    x.id === "between" && (!x.sort || x.sort === "left")
+      ? [...members].sort((a, b) => (b.between?.end ?? "").localeCompare(a.between?.end ?? "") || a.name.localeCompare(b.name))
+      : sortPeople(members, sort);
   const memberIds = new Set(members.map((m) => m.id));
   const feed = view === "highlights" ? x.feed.filter((i) => (i.kind === "signal" ? memberIds.has(i.person.id) : i.people.some((p) => memberIds.has(p.id)))) : [];
   return {
@@ -187,6 +200,10 @@ export function GroupMain({ m }: { m: GroupModel }) {
       <>
         <span style={{ color: "var(--tag-fg)", display: "grid" }}>{Icon.flame(13)}</span> Founder watch
       </>
+    ) : id === "between" ? (
+      <>
+        <span style={{ display: "grid" }}>{Icon.logout(13)}</span> Between roles
+      </>
     ) : null;
   return (
     <>
@@ -215,9 +232,16 @@ export function GroupMain({ m }: { m: GroupModel }) {
           </Link>
         </div>
         <div className="hicons">
-          {view === "people" && members.length > 0 && (
-            <SortMenu current={sort} options={SORTS} hrefFor={Object.fromEntries(SORTS.map(([k]) => [k, k === "last" ? base : `${base}?sort=${k}`]))} />
-          )}
+          {view === "people" && members.length > 0 &&
+            (id === "between" ? (
+              <SortMenu
+                current={!m.sortParam || m.sortParam === "left" ? "left" : sort}
+                options={[["left", "Left most recently"], ...SORTS]}
+                hrefFor={Object.fromEntries([["left", base], ...SORTS.map(([k]) => [k, `${base}?sort=${k}`])])}
+              />
+            ) : (
+              <SortMenu current={sort} options={SORTS} hrefFor={Object.fromEntries(SORTS.map(([k]) => [k, k === "last" ? base : `${base}?sort=${k}`]))} />
+            ))}
           {group && <GroupAddPeople groupId={group.id} existing={[...memberIds]} />}
           {group && (
             <Link className="ib" href={editing ? base : `${base}?edit=1`} aria-pressed={editing} title={editing ? "Done" : "Group settings"} aria-label="Group settings">
@@ -250,7 +274,9 @@ export function GroupMain({ m }: { m: GroupModel }) {
                 <b>No one here yet</b>
                 {id === "starred"
                   ? "Use the star on any signal or person to add them here."
-                  : "People who leave a role without joining somewhere, or whose headline mentions a new venture, show up here."}
+                  : id === "between"
+                    ? "People whose every role on LinkedIn has ended, with nothing new listed (no new company, stealth or founder role), show up here once their full profile is fetched."
+                    : "People who leave a role without joining somewhere, or whose headline mentions a new venture, show up here."}
               </div>
             )
           ) : (
@@ -260,7 +286,17 @@ export function GroupMain({ m }: { m: GroupModel }) {
                 p={p}
                 selected={!editing && p.id === sel}
                 previewHref={withSel(base, { sort: m.sortParam }, p.id)}
-                extra={group ? <GroupMemberRemove groupId={group.id} contactId={p.id} name={p.name} /> : undefined}
+                extra={
+                  group ? (
+                    <GroupMemberRemove groupId={group.id} contactId={p.id} name={p.name} />
+                  ) : id === "between" && p.between ? (
+                    <span className="cap" title={p.between.role ?? undefined}>
+                      Left {p.between.company}
+                      {p.between.end ? ` · ${monthYear(p.between.end)}` : ""}
+                      {p.between.onBreak ? " · on a career break" : ""}
+                    </span>
+                  ) : undefined
+                }
               />
             ))
           )}

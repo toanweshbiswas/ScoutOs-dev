@@ -85,7 +85,7 @@ function Screens({ opts }: { opts: MacOpts }) {
     email: opts.email,
     admin: opts.admin,
     ...(frame?.shell ?? {
-      counts: { people: 0, starred: 0, founders: 0 },
+      counts: { people: 0, starred: 0, founders: 0, between: 0 },
       feedOpen: 0,
       notes: 0,
       groups: [],

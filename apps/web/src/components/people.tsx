@@ -29,7 +29,7 @@ export function PersonRowView({ p, previewHref, selected, extra }: { p: PersonRo
   );
 }
 
-export type PeopleSort = "last" | "first" | "recent" | "strength" | "changed";
+export type PeopleSort = "last" | "first" | "recent" | "strength" | "changed" | "left"; // "left": Between roles only
 export const SORTS: [PeopleSort, string][] = [
   ["last", "Last Name"],
   ["first", "First Name"],

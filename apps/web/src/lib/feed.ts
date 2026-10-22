@@ -66,8 +66,13 @@ export const loadNavCounts = cache((userId: string): Promise<NavCounts> =>
   memo(`nav:${userId}`, async () => {
     const d = await db();
     const [rows, feed] = await Promise.all([
-      d.query<{ id: string; headline: string | null; starred: boolean }>(
-        `select c.id, p.headline, c.starred_at is not null as starred
+      d.query<{ id: string; headline: string | null; starred: boolean; work: WorkItem[] | null }>(
+        `select c.id, p.headline, c.starred_at is not null as starred,
+                case when p.linkedin_fetched_at is not null and not coalesce(p.linkedin_partial, false)
+                      and not exists (select 1 from jsonb_array_elements(coalesce(p.work_history, '[]')) e
+                                       where e->>'end_date' is null and not (e->>'company' ilike 'career break'
+                                         or coalesce(e->>'role', '') ilike any (array['%sabbatical%', '%career break%', '%laid off%'])))
+                     then p.work_history end as work
            from contacts c left join contact_profiles p on p.contact_id = c.id
           where c.user_id = $1 and c.archived_at is null and c.merged_into_id is null`,
         [userId],
@@ -83,7 +88,7 @@ async function loadPeopleUncached(userId: string): Promise<PersonRow[]> {
   const [rows, feed] = await Promise.all([
     d.query<PersonRaw>(
       `select c.id, p.display_name as name, p.headline, p.location, p.avatar_id, c.starred_at is not null as starred,
-              p.linkedin_fetched_at is not null as fetched, p.work_history as work, c.created_at,
+              p.linkedin_fetched_at is not null as fetched, coalesce(p.linkedin_partial, false) as partial, p.work_history as work, c.created_at,
               (nn.contact_id is not null) as has_notes, coalesce(nn.recent, 0)::int as recent_notes, li.match_key as slug, sk.value as skills,
               (rc.contact_id is not null) as keep, (cg.contact_id is not null) as cadence_group, (rm.contact_id is not null) as reminder
          from contacts c

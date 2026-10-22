@@ -1,5 +1,5 @@
 import type { PowerSyncDatabase } from "@powersync/web";
-import type { ChangeRow } from "@mesh/core";
+import type { ChangeRow, WorkItem } from "@mesh/core";
 import { buildFeed, dueReconnects, navCounts, type FeedItem, type NavCounts, type NewConnectionsDay, type ReconnectDue, type RunStatusInput } from "../feed-model";
 import type { ChangeBatch, GroupColor, NoteRow, PersonRef } from "../people-model";
 import { dayKey } from "../zone";
@@ -100,8 +100,16 @@ export async function loadGroupsLocal(db: PowerSyncDatabase): Promise<LocalGroup
 
 export async function loadShellLocal(db: PowerSyncDatabase, o: MacOpts, feed: FeedItem[]): Promise<LocalShell> {
   const [rows, notes, groups, prefs, acct, imports, merges] = await Promise.all([
-    db.getAll<{ id: string; headline: string | null; starred: number }>(
-      `select c.id, p.headline, (c.starred_at is not null) as starred
+    db.getAll<{ id: string; headline: string | null; starred: number; work: string | null }>(
+      `select c.id, p.headline, (c.starred_at is not null) as starred,
+              case when p.linkedin_fetched_at is not null and not coalesce(p.linkedin_partial, 0) in (1, '1', 'true')
+                    and not exists (select 1 from json_each(coalesce(p.work_history, '[]')) e
+                                     where json_extract(e.value, '$.end_date') is null
+                                       and not (json_extract(e.value, '$.company') like 'career break'
+                                         or coalesce(json_extract(e.value, '$.role'), '') like '%sabbatical%'
+                                         or coalesce(json_extract(e.value, '$.role'), '') like '%career break%'
+                                         or coalesce(json_extract(e.value, '$.role'), '') like '%laid off%'))
+                   then p.work_history end as work
          from contacts c left join contact_profiles p on p.id = c.id
         where c.archived_at is null and c.merged_into_id is null`,
     ),
@@ -124,7 +132,7 @@ export async function loadShellLocal(db: PowerSyncDatabase, o: MacOpts, feed: Fe
   const slug = str(acct?.bound_slug);
   return {
     counts: navCounts(
-      rows.map((r) => ({ id: r.id, headline: r.headline, starred: bool(r.starred) })),
+      rows.map((r) => ({ id: r.id, headline: r.headline, starred: bool(r.starred), work: json<WorkItem[]>(r.work) })),
       feed,
     ),
     feedOpen: feed.filter((i) => !i.done).length,

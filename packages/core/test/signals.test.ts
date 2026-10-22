@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { classifyChanges, diffWords, isFounderSignal, looksLikeFounder } from "../src/index.ts";
+import { betweenRoles, classifyChanges, diffWords, isFounderSignal, looksLikeFounder } from "../src/index.ts";
 
 const job = (company: string, role: string, start: string, end: string | null) => ({ company, role, start_date: start, end_date: end, description: null });
 
@@ -30,4 +30,29 @@ test("classifyChanges: job change, promotion, left, headline-only, noise", () =>
   assert.equal(isFounderSignal(classifyChanges([{ ...head, old_value: "Founder @ Kitebird", new_value: "Founder & CEO @ Kitebird" }])!), false);
   assert.equal(looksLikeFounder("Founder at Lumen"), false);
   assert.equal(looksLikeFounder("Building something new | ex-Lumen"), true);
+});
+
+test("betweenRoles: every role ended and no new venture in the headline", () => {
+  const work = [job("Acme", "PM", "2022-01", "2026-08"), job("Beta", "Analyst", "2019-06", "2021-12")];
+  assert.deepEqual(betweenRoles(work, "Product Manager"), { company: "Acme", role: "PM", end: "2026-08", onBreak: false });
+  // A stale headline that still names the old job doesn't hide it: the profile's roles are what count.
+  assert.ok(betweenRoles(work, "PM at Acme"));
+});
+
+test("betweenRoles: not when a role is current, the headline says stealth or founder, or there's no history", () => {
+  assert.equal(betweenRoles([job("Acme", "PM", "2022-01", "2026-08"), job("New Co", "VP", "2026-09", null)], "VP"), null);
+  assert.equal(betweenRoles([job("Acme", "PM", "2022-01", "2026-08")], "Building something new | stealth"), null);
+  assert.equal(betweenRoles([job("Acme", "PM", "2022-01", "2026-08")], "Co-founder, working on fintech"), null);
+  assert.equal(betweenRoles([job("Acme", "PM", "2022-01", "2026-08")], "Open to opportunities"), null);
+  assert.equal(betweenRoles([], "Anything"), null);
+  assert.equal(betweenRoles(null, null), null);
+});
+
+test("betweenRoles: a career break isn't a job", () => {
+  const onBreak = [job("Career Break", "Career transition", "2026-09", null), job("Acme", "PM", "2022-01", "2026-08")];
+  assert.deepEqual(betweenRoles(onBreak, "PM"), { company: "Acme", role: "PM", end: "2026-08", onBreak: true });
+  const pastBreak = [job("Acme", "PM", "2023-01", "2026-08"), job("Career Break", "Health and well-being", "2022-01", "2022-12")];
+  assert.equal(betweenRoles(pastBreak, "PM")?.company, "Acme");
+  assert.equal(betweenRoles([job("Career Break", "Travel", "2026-01", null)], ""), null); // no job to have left
+  assert.equal(betweenRoles([job("BreakOut", "Cofounder", "2024-01", null)], "Building"), null);
 });

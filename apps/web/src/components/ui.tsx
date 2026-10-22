@@ -109,7 +109,7 @@ export const relDay = (d: Date) => {
 
 export const shortDate = (d: Date | string) => new Date(d).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: displayZone() });
 
-const monthYear = (p: string | null) => {
+export const monthYear = (p: string | null) => {
   if (!p) return null;
   const [y, m] = p.split("-");
   return m ? new Date(Number(y), Number(m) - 1, 1).toLocaleDateString("en-US", { month: "short", year: "numeric" }) : y;

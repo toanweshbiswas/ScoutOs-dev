@@ -1,4 +1,4 @@
-import { classifyChanges, isFounderSignal, looksLikeFounder, type ChangeRow, type Signal, type SignalType, type WorkItem } from "@mesh/core";
+import { betweenRoles, classifyChanges, isFounderSignal, looksLikeFounder, type BetweenRoles, type ChangeRow, type Signal, type SignalType, type WorkItem } from "@mesh/core";
 
 // The people list's model, shared by the server (lib/feed.ts, lib/crm.ts) and the Mac app's on-device copy
 // (lib/local/people.ts), so both build exactly the same list. Pure: no database, no server-only imports.
@@ -30,6 +30,7 @@ export interface PersonRow extends PersonRef {
   location: string | null;
   starred: boolean;
   founder: boolean;
+  between: BetweenRoles | null; // every role on their profile has ended and nothing new is listed (see @mesh/core)
   lastSignalAt: Date | null;
   fetched: boolean;
   hasNotes: boolean;
@@ -50,6 +51,7 @@ export interface PersonRaw {
   avatar_id: string | null;
   starred: boolean;
   fetched: boolean;
+  partial: boolean; // fetched, but LinkedIn held back some sections
   has_notes: boolean;
   work: WorkItem[] | null;
   skills: string[] | null;
@@ -123,6 +125,8 @@ export function buildPeople(rows: PersonRaw[], signals: { at: Date; person: { id
         location: r.location,
         starred: r.starred,
         founder: Boolean(s?.founder) || looksLikeFounder(r.headline),
+        // Only from a complete profile: a partial one may be missing the current role.
+        between: r.fetched && !r.partial ? betweenRoles(r.work, r.headline) : null,
         lastSignalAt: s?.at ?? null,
         fetched: r.fetched,
         hasNotes: r.has_notes,
@@ -202,6 +206,7 @@ export function searchPeople(rows: PersonRow[], q: string): PersonRow[] {
         : w === "headline" ? p.signalTypes.includes("headline")
         : w === "notes" ? p.hasNotes
         : w === "starred" ? p.starred
+        : w === "between" ? Boolean(p.between)
         : p.hay.includes(w);
       return neg ? !hit : hit;
     }),

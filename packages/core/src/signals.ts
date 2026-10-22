@@ -109,6 +109,32 @@ export function looksLikeFounder(headline: string | null | undefined): boolean {
   return NEW_VENTURE.test(headline ?? "");
 }
 
+// Says they're between things, starting something or a founder: then they're not "between roles" (see below).
+export function headlineSaysNext(headline: string | null | undefined): boolean {
+  return NEW_VENTURE.test(headline ?? "") || FOUNDER_ROLE.test(headline ?? "");
+}
+
+export interface BetweenRoles {
+  company: string;
+  role: string | null;
+  end: string | null; // when their last role ended, as on the profile ("2026-08")
+  onBreak: boolean; // a career break or sabbatical is listed as current
+}
+
+// LinkedIn's "Career Break" entries (and roles called a sabbatical or a layoff) aren't jobs.
+const isBreak = (w: WorkItem) => /^career break$/i.test(w.company.trim()) || /\b(sabbatical|career break|laid off)\b/i.test(w.role ?? "");
+
+// Between roles: on a fully fetched profile every job listed has ended (a career break doesn't count as one),
+// nothing new has started, and the headline doesn't mention stealth, a new venture, being a founder or being open
+// to roles. Returns the job they left most recently, or null. Catches people who left before we started watching
+// them, which a re-check's "left" signal can't.
+export function betweenRoles(work: WorkItem[] | null | undefined, headline: string | null | undefined): BetweenRoles | null {
+  const jobs = (work ?? []).filter((w) => !isBreak(w));
+  if (!jobs.length || jobs.some((w) => w.end_date === null) || headlineSaysNext(headline)) return null;
+  const last = [...jobs].sort((a, b) => (b.end_date ?? "").localeCompare(a.end_date ?? ""))[0];
+  return { company: last.company, role: last.role, end: last.end_date, onBreak: (work ?? []).some((w) => isBreak(w) && w.end_date === null) };
+}
+
 export const SIGNAL_LABEL: Record<SignalType | "new", string> = {
   headline: "Headline change",
   job: "Job change",
