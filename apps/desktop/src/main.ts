@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain, Menu, nativeImage, powerSaveBlocker, shell, Tray, type IpcMainInvokeEvent } from "electron";
+import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, powerSaveBlocker, shell, Tray, type IpcMainInvokeEvent } from "electron";
 import { createHash, randomBytes } from "node:crypto";
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
@@ -318,6 +318,60 @@ function notifyPage() {
   mainWindow?.webContents.send("agent:changed");
 }
 
+// ───────────── update notice ─────────────
+// The app can't update itself silently until it's signed with an Apple developer certificate, so it checks the
+// latest release (the public releases repo the download page uses) at launch and every 6 hours, and offers the
+// download page: a dialog once per new version, and a line in the menu bar menu until it's installed.
+const RELEASES_API = "https://api.github.com/repos/toanweshbiswas/sapienos-releases/releases/latest";
+const updateFile = () => path.join(app.getPath("userData"), "update.json");
+// For testing the notice: pretend to be an older version.
+const currentVersion = () => process.env.SAPIENOS_PRETEND_VERSION || app.getVersion();
+let availableVersion: string | null = null;
+
+const versionParts = (v: string) => v.replace(/^v/, "").split(/[.-]/).map((x) => Number.parseInt(x, 10) || 0);
+function isNewer(candidate: string, current: string) {
+  const a = versionParts(candidate);
+  const b = versionParts(current);
+  for (let i = 0; i < Math.max(a.length, b.length); i++) if ((a[i] ?? 0) !== (b[i] ?? 0)) return (a[i] ?? 0) > (b[i] ?? 0);
+  return false;
+}
+const openDownloadPage = () => void shell.openExternal(`${APP_URL}/download`);
+
+async function checkForUpdates(manual = false) {
+  let latest: string | null = null;
+  try {
+    const r = await fetch(RELEASES_API, { headers: { accept: "application/vnd.github+json" }, signal: AbortSignal.timeout(10_000) });
+    if (r.ok) latest = ((await r.json()) as { tag_name?: string }).tag_name?.replace(/^v/, "") ?? null;
+  } catch {}
+  if (!latest) {
+    if (manual) void dialog.showMessageBox({ type: "warning", message: "Couldn't check for updates", detail: "Check your internet connection and try again." });
+    return;
+  }
+  availableVersion = isNewer(latest, currentVersion()) ? latest : null;
+  void updateTray();
+  if (!availableVersion) {
+    if (manual) void dialog.showMessageBox({ type: "info", message: `You're up to date`, detail: `${APP_NAME} ${currentVersion()} is the latest version.` });
+    return;
+  }
+  let dismissed: string | null = null;
+  try {
+    dismissed = (JSON.parse(readFileSync(updateFile(), "utf8")) as { dismissed?: string }).dismissed ?? null;
+  } catch {}
+  if (!manual && dismissed === availableVersion) return; // asked once for this version; the menu bar line stays
+  const { response } = await dialog.showMessageBox({
+    type: "info",
+    buttons: ["Download", "Later"],
+    defaultId: 0,
+    cancelId: 1,
+    message: `${APP_NAME} ${availableVersion} is available`,
+    detail: `You have ${currentVersion()}. Download the new version, quit ${APP_NAME}, and replace it in Applications. Your sign-in and data stay as they are.`,
+  });
+  if (response === 0) openDownloadPage();
+  try {
+    writeFileSync(updateFile(), JSON.stringify({ dismissed: availableVersion }));
+  } catch {}
+}
+
 // ───────────── keeping the Mac awake while syncing ─────────────
 // Syncing only happens while the Mac is awake, so a Mac that idles to sleep fetches far below its daily limit.
 // While profiles are waiting (the last check stopped for time, or between two profiles) the app stops idle
@@ -357,6 +411,7 @@ async function updateTray() {
   tray.setTitle(needsYou ? "!" : "");
   tray.setContextMenu(
     Menu.buildFromTemplate([
+      ...(availableVersion ? [{ label: `Update available: ${availableVersion} → Download`, click: openDownloadPage }, { type: "separator" as const }] : []),
       { label: status, enabled: false },
       ...(keepAwakeId !== null ? [{ label: "Keeping this Mac awake while profiles sync", enabled: false }] : []),
       { type: "separator" },
@@ -390,6 +445,7 @@ function setAppMenu() {
         label: APP_NAME,
         submenu: [
           { role: "about", label: `About ${APP_NAME}` },
+          { label: "Check for Updates…", click: () => void checkForUpdates(true) },
           { type: "separator" },
           { label: `Sign out of ${APP_NAME}`, click: () => void signOutOfApp() },
           { type: "separator" },
@@ -422,6 +478,8 @@ app.whenReady().then(() => {
   void updateTray();
   if (!app.getLoginItemSettings().wasOpenedAsHidden) showMain();
   agent.start();
+  setTimeout(() => void checkForUpdates(), 5_000);
+  setInterval(() => void checkForUpdates(), 6 * 60 * 60_000);
 });
 
 app.on("activate", () => APP_URL && showMain());
