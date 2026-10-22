@@ -1,4 +1,5 @@
 import { looksLikeFounder, type EducationItem, type Signal, type SignalType, type WorkItem } from "@mesh/core";
+import { buildPersonPage, type PersonPage } from "./person-model";
 import { buildPeople, signalsFrom, strengthOf, type ChangeBatch, type PersonRaw, type PersonRef, type PersonRow, type Strength } from "./people-model";
 import { cache } from "react";
 import { memo } from "./memo";
@@ -173,35 +174,7 @@ export function searchPeople(rows: PersonRow[], q: string): PersonRow[] {
 
 // ───────────── one person ─────────────
 
-export interface PersonPage {
-  id: string;
-  name: string;
-  avatarId: string | null;
-  headline: string | null;
-  location: string | null;
-  bio: string | null;
-  work: WorkItem[];
-  education: EducationItem[];
-  linkedinUrl: string | null;
-  connectedAt: Date | null;
-  createdAt: Date;
-  starred: boolean;
-  keepEveryDays: number | null;
-  reminder: { id: string; dueAt: Date } | null;
-  notes: { id: string; body: string; createdAt: Date }[];
-  signals: Extract<FeedItem, { kind: "signal" }>[];
-  fieldSources: Record<string, string>;
-  fetchedAt: Date | null;
-  partial: boolean;
-  job: { status: string; error: string | null } | null;
-  recheck: { tier: RecheckTier; dueAt: Date } | null;
-  skills: string[];
-  strength: Strength;
-  groups: { id: string; name: string; color: string }[];
-  related: PersonRef[];
-  archived: boolean;
-  mergedInto: string | null;
-}
+export type { PersonPage } from "./person-model";
 
 export async function loadPerson(userId: string, id: string): Promise<PersonPage | null> {
   const d = await db();
@@ -273,42 +246,19 @@ export async function loadPerson(userId: string, id: string): Promise<PersonPage
       [id, userId],
     ),
   ]);
-  const notesRecent = notes.filter((n) => Date.now() - new Date(n.created_at).getTime() < 180 * 86_400_000).length;
-  return {
-    id: c.id,
-    name: c.name ?? li?.match_key ?? "Unnamed",
-    avatarId: c.avatar_id,
-    headline: c.headline,
-    location: c.location,
-    bio: c.bio,
-    work: c.work ?? [],
-    education: c.education ?? [],
-    linkedinUrl: li?.value ?? null,
-    connectedAt: li?.connected_at ?? null,
-    createdAt: c.created_at,
-    starred: c.starred,
-    keepEveryDays: keep?.every_days ?? null,
-    reminder: reminder ? { id: reminder.id, dueAt: reminder.due_at } : null,
-    notes: notes.map((n) => ({ id: n.id, body: n.body, createdAt: n.created_at })),
-    signals: feed.filter((i): i is Extract<FeedItem, { kind: "signal" }> => i.kind === "signal" && i.person.id === id),
-    fieldSources: c.field_sources ?? {},
-    fetchedAt: c.fetched_at,
-    partial: Boolean(c.partial),
+  return buildPersonPage({
+    c,
+    li: li ?? null,
+    notes,
+    reminder: reminder ?? null,
+    keep: keep ?? null,
     job: job ?? null,
+    signals: feed.filter((i): i is Extract<FeedItem, { kind: "signal" }> => i.kind === "signal" && i.person.id === id),
     recheck,
-    skills: skills?.value ?? [],
-    strength: strengthOf({
-      starred: c.starred,
-      recentNotes: notesRecent,
-      keep: Boolean(keep),
-      cadenceGroup: groups.some((g) => g.cadence_days !== null),
-      reminder: Boolean(reminder),
-    }),
-    groups: groups.map((g) => ({ id: g.id, name: g.name, color: g.color })),
+    skills: skills?.value ?? null,
+    groups,
     related,
-    archived: c.archived,
-    mergedInto: c.merged_into,
-  };
+  });
 }
 
 // ───────────── run panel ─────────────

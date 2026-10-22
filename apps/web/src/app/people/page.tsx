@@ -7,7 +7,8 @@ import { AddContactForm } from "@/components/forms";
 import { PersonRowView, SORTS, parseSort, sortPeople } from "@/components/people";
 import { Shell } from "@/components/shell";
 import { LocalPeopleList } from "@/components/local-people";
-import { headers } from "next/headers";
+import { LocalPersonPanel } from "@/components/local-person";
+import { localPersonOpts, readsLocally } from "@/lib/mac-app";
 import { settings } from "@/lib/settings";
 import { PersonPanel } from "@/components/person-panel";
 import { withSel } from "@/lib/urls";
@@ -38,7 +39,7 @@ export default async function People({
   const tab: Tab = (TABS.map(([k]) => k) as string[]).includes(sp.tab ?? "") ? (sp.tab as Tab) : "all";
   // In the Mac app the list is built from the on-device copy (components/local-people.tsx), so the server skips
   // the heaviest query; ?source=server is the way back if that copy can't be used.
-  const localList = tab === "all" && sp.source !== "server" && /Electron\//.test((await headers()).get("user-agent") ?? "");
+  const localList = tab === "all" && (await readsLocally(sp.source));
   const [all, groups] = await Promise.all([localList ? Promise.resolve([] as PersonRow[]) : loadPeople(userId), loadGroups(userId)]);
   const dups = !localList && (tab === "duplicates" || tab === "all") ? await findDuplicates(userId, all) : [];
   const tabHref = (k: Tab) => (k === "all" ? "/people" : `/people?tab=${k}`);
@@ -150,7 +151,7 @@ export default async function People({
   const sort = parseSort(sp.sort);
   if (localList) {
     return (
-      <Shell section="people" panel={sp.sel ? <PersonPanel id={sp.sel} mode="preview" /> : undefined}>
+      <Shell section="people" panel={<LocalPersonPanel id={sp.sel} mode="preview" opts={localPersonOpts()} />}>
         {header(
           <>
             <SortMenu current={sort} options={SORTS} hrefFor={Object.fromEntries(SORTS.map(([k]) => [k, k === "last" ? "/people" : `/people?sort=${k}`]))} />

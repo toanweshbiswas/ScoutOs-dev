@@ -22,12 +22,8 @@ async function ownContacts(d: Db, userId: string, ids: string[]) {
 
 // ───────────── groups ─────────────
 
-export const GROUP_COLORS = {
-  amber: "#f5b84a", orange: "#f08a3e", red: "#e5534b", pink: "#e0618f", lilac: "#b9a2d8", periwinkle: "#8a9bd6",
-  sky: "#4a9fd4", blue: "#1f7fc4", slate: "#7b9fb0", teal: "#3fb2b5", green: "#6cbb55", emerald: "#2f9d62",
-  grey: "#9a9a9a", graphite: "#6b6b6b", charcoal: "#474747",
-} as const;
-export type GroupColor = keyof typeof GROUP_COLORS;
+export { GROUP_COLORS, type GroupColor } from "./people-model";
+import { GROUP_COLORS, type GroupColor } from "./people-model";
 
 // Reconnect rhythms offered for a group or a person, in days; null turns it off.
 export const CADENCES: { days: number | null; label: string; short: string }[] = [
