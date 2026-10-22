@@ -33,6 +33,10 @@ const schema = z.object({
 
   // Optional: who may sign up, comma-separated emails or @domains. Unset = any verified account.
   ALLOWED_EMAILS: z.string().optional(),
+  // PowerSync (offline-first sync, docs/powersync.md): the instance URL, and the RSA private key (PKCS8 PEM,
+  // base64-encoded) that signs its tokens. Both unset = PowerSync off.
+  POWERSYNC_URL: z.string().url().optional(),
+  POWERSYNC_PRIVATE_KEY: z.string().optional(),
   // Who can open /admin: comma-separated emails. Unset = nobody.
   ADMIN_EMAILS: z.string().optional(),
 
