@@ -8,7 +8,10 @@ import { settings } from "./settings";
 //   tier       who                                                   every (default)   queue priority
 //   close      starred, or keep-in-touch set                         7 d               80
 //   active     a signal, note or reminder in the last 60 days        14 d              60
-//   everyone   all other connections                                 21 d              20
+//   everyone   all other connections                                 45 d              20
+//
+// A re-check of someone whose full profile is recent (RECHECK_FULL_DAYS) is light: the top card and
+// experience only, 2 LinkedIn requests instead of 4 (see lease in lib/linkedin.ts).
 //
 // Priorities slot between a user-requested fetch (100) and first-time imports (50): close and active
 // people are re-checked before strangers get their first fetch; everyone else waits behind imports.

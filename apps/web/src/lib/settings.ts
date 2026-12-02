@@ -10,13 +10,13 @@ const num = (def: number, min: number, max: number) => z.coerce.number().int().m
 
 const schema = z.object({
   // Pace of LinkedIn requests (milliseconds).
-  LINKEDIN_SPACING_MS: num(45_000, 20_000, 600_000), // minimum gap between two profiles / connection pages
-  LINKEDIN_JITTER_MS: num(30_000, 0, 600_000), // random extra wait on top of the gap
+  LINKEDIN_SPACING_MS: num(35_000, 20_000, 600_000), // minimum gap between two profiles / connection pages
+  LINKEDIN_JITTER_MS: num(20_000, 0, 600_000), // random extra wait on top of the gap
   LINKEDIN_SECTION_GAP_MS: num(2_500, 500, 30_000), // gap between the 4 calls of one profile
 
   // Daily limits.
-  LINKEDIN_DEFAULT_DAILY_CAP: num(300, 1, 300), // full profiles a day for a new account
-  LINKEDIN_MAX_DAILY_CAP: num(300, 1, 300), // the most a user can choose in Runs (each account picks its own)
+  LINKEDIN_DEFAULT_DAILY_CAP: num(300, 1, 500), // full profiles a day for a new account
+  LINKEDIN_MAX_DAILY_CAP: num(500, 1, 500), // the most a user can choose in Runs (each account picks its own)
   CONNECTIONS_PAGES_PER_DAY: num(100, 1, 500), // 40 connections per page
 
   // When LinkedIn pushes back: pause for BASE, doubling each time, up to MAX (minutes).
@@ -27,7 +27,9 @@ const schema = z.object({
   CONNECTIONS_SYNC_HOURS: num(24, 1, 24 * 7),
   RECHECK_CLOSE_DAYS: num(7, 3, 365), // starred & keep-in-touch
   RECHECK_ACTIVE_DAYS: num(14, 3, 365), // a signal, note or reminder recently
-  RECHECK_EVERYONE_DAYS: num(21, 7, 365),
+  RECHECK_EVERYONE_DAYS: num(45, 7, 365),
+  // Re-checks are light (top card + experience, 2 requests) until the last full fetch (all 4) is this old.
+  RECHECK_FULL_DAYS: num(90, 1, 365),
   RECHECK_ACTIVE_WINDOW_DAYS: num(60, 7, 365), // what counts as "recently"
 
   // What the feed shows.

@@ -126,6 +126,34 @@ test("connections work: fetches total + page and uploads the parsed page", async
   assert.equal(page.last_page, true);
 });
 
+test("a light re-check makes two profile requests and says so in the result", async () => {
+  const h = harness({ cookies: { li_at: "s", JSESSIONID: "j" } });
+  const linkedIn: string[] = [];
+  let leased = false;
+  const base = h.deps.fetch;
+  h.deps.fetch = (async (input: string, init?: RequestInit) => {
+    const url = String(input);
+    if (url.endsWith("/api/ext/jobs/lease")) {
+      const work = leased ? null : { kind: "profile", id: "j1", slug: "jane", light: true };
+      leased = true;
+      return Response.json({ work, waitMs: work ? 0 : 60000, reason: "idle" });
+    }
+    if (url.includes("/identity/dash/profiles") || url.includes("/voyager/api/graphql")) {
+      linkedIn.push(url.includes("/identity/dash/profiles") ? "profile" : (/sectionType:(\w+)/.exec(url)?.[1] ?? "about"));
+      return Response.json({
+        included: [{ $type: "com.linkedin.voyager.dash.identity.profile.Profile", entityUrn: "urn:li:fsd_profile:A", publicIdentifier: "jane", firstName: "Jane" }],
+      });
+    }
+    return base(input, init);
+  }) as typeof fetch;
+  await pair(h.deps, { apiBase: "http://localhost:3200", token: TOKEN });
+  await tick(h.deps);
+  assert.deepEqual(linkedIn, ["profile", "experience"]);
+  const result = h.posted.find((p) => p.path === "/api/ext/jobs/j1/result")?.body as { light?: boolean; partial_sections: Record<string, boolean> };
+  assert.equal(result.light, true);
+  assert.deepEqual(result.partial_sections, { about: true, experience: false, education: true });
+});
+
 test("pairing rejects junk", async () => {
   const h = harness({});
   await assert.rejects(pair(h.deps, { apiBase: "javascript:alert(1)", token: TOKEN }));

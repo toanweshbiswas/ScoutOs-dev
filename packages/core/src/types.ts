@@ -38,6 +38,9 @@ export const LinkedInProfile = z.object({
   // Absent when the experience section didn't load (or from older clients): keep what was there.
   skills: z.array(z.string().min(1).max(80)).max(100).optional(),
   partial_sections: z.object({ experience: z.boolean(), education: z.boolean(), about: z.boolean() }),
+  // A light re-check: only the top card and experience were asked for. About and education are marked
+  // partial so stored values are kept, and that alone doesn't make the profile incomplete.
+  light: z.boolean().optional(),
 });
 export type LinkedInProfile = z.infer<typeof LinkedInProfile>;
 

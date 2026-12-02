@@ -146,7 +146,7 @@ export default async function Runs() {
             <div>
               <span>Daily limit</span>
               <span style={{ display: "flex", gap: 4, flexWrap: "wrap", justifyContent: "flex-end" }}>
-                {[20, 40, 60, 100, 150, 200, 300]
+                {[20, 40, 60, 100, 150, 200, 300, 400, 500]
                   .filter((n) => n <= run.maxDailyCap)
                   .map((n) => (
                     <form key={n} action={changeDailyCap.bind(null, n)} style={{ display: "inline" }}>

@@ -114,7 +114,8 @@ function voyagerFetcher(deps: Deps, cfg: VoyagerConfig, captured?: Captured[]): 
   };
 }
 
-type Work = { kind: "profile"; id: string; slug: string } | { kind: "connections"; start: number };
+// light: the server asks for a light re-check (top card and experience only) of someone it already has in full.
+type Work = { kind: "profile"; id: string; slug: string; light?: boolean } | { kind: "connections"; start: number };
 // Who is signed in to LinkedIn on this device. Asked at most every 6 hours, or straight away when the
 // session cookie changes (someone signed out and in as somebody else). One extra LinkedIn request.
 async function whoAmI(deps: Deps, cfg: VoyagerConfig): Promise<Me | null> {
@@ -140,11 +141,11 @@ async function doWork(deps: Deps, p: Pairing, cfg: VoyagerConfig, work: Work): P
   const captured: Captured[] | undefined = cfg.capture ? [] : undefined;
   const fetcher = voyagerFetcher(deps, cfg, captured);
   if (work.kind === "profile") {
-    const r = await fetchProfile(fetcher, cfg, work.slug, deps.sleep);
+    const r = await fetchProfile(fetcher, cfg, work.slug, deps.sleep, { light: work.light === true });
     if (captured) await api(deps, p, "/api/ext/capture", { kind: "profile", label: work.slug, result: r, responses: captured });
     if (r.kind === "completed") {
       await api(deps, p, `/api/ext/jobs/${work.id}/result`, r.profile);
-      deps.log?.("refreshed", work.slug, r.partial ? "(partial)" : "");
+      deps.log?.("refreshed", work.slug, work.light ? "(light)" : "", r.partial ? "(partial)" : "");
       return null;
     }
     await api(deps, p, `/api/ext/jobs/${work.id}/fail`, { reason: r.reason, detail: r.detail.slice(0, 500) });

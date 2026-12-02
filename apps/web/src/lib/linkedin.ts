@@ -76,7 +76,9 @@ interface Account {
   user_paused: boolean;
 }
 
-export type Work = { kind: "profile"; id: string; slug: string } | { kind: "connections"; start: number };
+// light: a re-check of someone whose full profile is recent. The agent then asks LinkedIn for the top card and
+// experience only (2 requests, not 4). Agents that predate this ignore the flag and fetch everything.
+export type Work = { kind: "profile"; id: string; slug: string; light?: boolean } | { kind: "connections"; start: number };
 export type LeaseResult =
   | { work: Work; waitMs: 0 }
   | { work: null; waitMs: number; reason: "idle" | "spacing" | "paused" | "needs_auth" | "daily_cap" | "wrong_account" };
@@ -135,8 +137,8 @@ export async function lease(userId: string, deviceId: string): Promise<LeaseResu
 
     // Highest priority first (a fetch you asked for 100, close re-checks 80, active 60, first imports 50,
     // retries 30, everyone else's re-check 20), oldest first within a priority.
-    const takeJob = (userOnly: boolean) =>
-      one<{ id: string; slug: string }>(
+    const takeJob = async (userOnly: boolean): Promise<{ id: string; slug: string; light?: boolean } | null> => {
+      const j = await one<{ id: string; slug: string; reason: string; contact_id: string; lookup_id: string }>(
         t,
         `update refresh_jobs j set status = 'leased', leased_until = now() + ($3 || ' milliseconds')::interval,
                 device_id = $2, attempts = attempts + 1, updated_at = now()
@@ -144,9 +146,27 @@ export async function lease(userId: string, deviceId: string): Promise<LeaseResu
           where j.id = (select id from refresh_jobs where user_id = $1 and status = 'queued' and ($4 = false or reason = 'user')
                          order by priority desc, created_at limit 1 for update skip locked)
             and l.id = j.lookup_id
-          returning j.id, l.match_key as slug`,
+          returning j.id, l.match_key as slug, j.reason, j.contact_id, j.lookup_id`,
         [userId, deviceId, String(LEASE_MS), userOnly],
       );
+      if (!j) return null;
+      // A scheduled re-check is light when every section was fetched recently enough: the last full fetch is
+      // read from when education (only ever written by a full fetch) was last stored.
+      const light =
+        j.reason === "stale" &&
+        Boolean(
+          await one(
+            t,
+            `select 1 from contact_profiles p
+              where p.contact_id = $1 and p.linkedin_fetched_at is not null and not coalesce(p.linkedin_partial, false)
+                and exists (select 1 from lookup_enrichment e
+                             where e.lookup_id = $2 and e.field_name = 'education' and e.source = 'linkedin_ext'
+                               and e.composite_key = '' and e.fetched_at > now() - ($3 || ' days')::interval)`,
+            [j.contact_id, j.lookup_id, String(settings().RECHECK_FULL_DAYS)],
+          ),
+        );
+      return { id: j.id, slug: j.slug, ...(light ? { light: true } : {}) };
+    };
 
     if (profilesLeft) {
       const job = await takeJob(true);
@@ -252,12 +272,13 @@ interface LeasedJob {
   contact_id: string;
   lookup_id: string;
   attempts: number;
+  reason: string;
 }
 
 async function leasedJob(t: Db, userId: string, deviceId: string, jobId: string): Promise<LeasedJob> {
   const job = await one<LeasedJob>(
     t,
-    "select id, contact_id, lookup_id, attempts from refresh_jobs where id = $1 and user_id = $2 and device_id = $3 and status = 'leased' for update",
+    "select id, contact_id, lookup_id, attempts, reason from refresh_jobs where id = $1 and user_id = $2 and device_id = $3 and status = 'leased' for update",
     [jobId, userId, deviceId],
   );
   if (!job) throw new HttpError(409, "job_not_leased");
@@ -297,8 +318,17 @@ export async function applyProfileResult(userId: string, deviceId: string, jobId
       );
     }
 
-    const partial = Object.values(profile.partial_sections).some(Boolean);
-    const wasPartial = (await one<{ linkedin_partial: boolean }>(t, "select linkedin_partial from contact_profiles where contact_id = $1", [job.contact_id]))?.linkedin_partial;
+    const before = await one<{ linkedin_partial: boolean | null; fetched: boolean }>(
+      t,
+      "select linkedin_partial, linkedin_fetched_at is not null as fetched from contact_profiles where contact_id = $1",
+      [job.contact_id],
+    );
+    const wasPartial = before?.linkedin_partial;
+    // A light re-check skips About and education on purpose, so only experience can leave it incomplete.
+    // Accepted only for a scheduled re-check of a profile already held in full; anything else is judged as a
+    // full fetch, so a first fetch can never be recorded as complete without those sections.
+    const light = profile.light === true && job.reason === "stale" && before?.fetched === true && !wasPartial;
+    const partial = light ? profile.partial_sections.experience : Object.values(profile.partial_sections).some(Boolean);
     await rebuildContactProfile(t, userId, job.contact_id, { linkedinFetched: true, linkedinPartial: partial });
     await t.query("update refresh_jobs set status = 'done', error = null, finished_at = now(), updated_at = now() where id = $1", [job.id]);
     // A section that failed gets one more try later; twice in a row and it waits for the stale refresh.

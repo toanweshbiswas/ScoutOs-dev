@@ -7,8 +7,7 @@ A rebuild of Mesh's LinkedIn profile refresh, enrichment model and contact page.
 apps/web        Next.js app: contacts, contact page with per-field sources, sync API
 apps/desktop    Mac app (Electron), like Mesh's: the web app in a window, an in-app LinkedIn login,
                 and the sync agent in the background with a menu-bar icon
-apps/extension  Chrome MV3 extension: the same sync agent inside Chrome, for people without the Mac app
-packages/agent  the sync agent both of them run (lease work, call LinkedIn, upload parsed results)
+packages/agent  the sync agent the Mac app runs (lease work, call LinkedIn, upload parsed results)
 packages/core   shared: Voyager request builder + parsers, profile builder, change diff
 ```
 
@@ -53,15 +52,6 @@ Which server the app opens, first match wins: `MESH_APP_URL` in the environment,
 `~/Library/Application Support/Mesh clone/config.json` (the data folder keeps its original name so the LinkedIn login survives the rename) (menu bar → **Change server…**), then the URL baked in at
 build time. Plain http is only accepted for localhost.
 
-## Extension for production
-
-```bash
-APP_ORIGINS=https://your-app.netlify.app pnpm build:ext                          # one site
-APP_ORIGINS=https://your-app.netlify.app,http://localhost:3200 pnpm build:ext    # production + local
-```
-
-The extension may only pair with and talk to the listed origins (https, or http on localhost).
-
 ## Limits and settings
 
 Every limit (request pace, daily caps, rate-limit pauses, re-check cadence, feed windows) is an environment variable
@@ -85,31 +75,32 @@ Developer ID for signing and notarisation.
 pnpm install
 cp apps/web/.env.example apps/web/.env.local   # set AUTH_JWT_SECRET (32+ chars)
 pnpm dev                                       # http://localhost:3200, embedded Postgres in apps/web/.pglite
-pnpm build:ext                                 # apps/extension/dist
+pnpm --filter desktop start                    # the Mac app against localhost:3200
 ```
 
-Load `apps/extension/dist` in Chrome (chrome://extensions → Developer mode → Load unpacked) and sign in at
-localhost:3200 in the same Chrome. The extension pairs itself on the first page load (no token to copy),
-renews its 30-day token during the last 7 days, re-pairs if you switch accounts or revoke it, and shows a
-"!" badge when it needs you (not connected, or logged out of LinkedIn). From then on it runs by itself:
+Sign in at localhost:3200 inside the Mac app's window; the app pairs itself on the first page load (no token to
+copy), renews its 30-day token during the last 7 days, and re-pairs if you switch accounts or revoke it. Sign in
+to LinkedIn in the app's own window (**LinkedIn → Sign in to LinkedIn**, or the menu-bar icon). From then on it
+runs by itself:
 
 - **Contact sync:** pages through your LinkedIn connections (newest first, 40 per page) and turns each one into
   a contact; re-syncs every 24 h and stops at the first page with nobody new. "Sync now" forces a run.
 - **Full profiles:** every imported connection is queued for a full refresh (experience, education, About),
   bound by the daily cap. Turn it off on the LinkedIn page. You can still add a single profile by URL.
 
-- `MOCK_VOYAGER=1` points the extension at local fixtures (`packages/core/fixtures`), so you can try the
+- `MOCK_VOYAGER=1` points the agent at local fixtures (`packages/core/fixtures`), so you can try the
   whole flow without touching linkedin.com. Handles `rate-limit-demo`, `logged-out-demo` and `missing-demo`
   return 429, 401 and 404.
 - A second, mock-only instance can run beside the real one: `PGLITE_DIR`, `NEXT_DIST_DIR` and `APP_BASE_URL`
-  separate it (see the `mesh-web-mock` launch config), and `APP_ORIGIN=… OUT_DIR=dist-mock pnpm build:ext`
-  builds a matching extension.
-- `node apps/extension/scripts/run-worker.ts` (with `MESH_TOKEN`) runs the extension's worker from Node.
-- `pnpm test` runs the core and extension tests.
+  separate it (see the `mesh-web-mock` launch config).
+- `pnpm test` runs the core and agent tests.
 
 ## Safety limits (server-enforced)
 
-One request at a time, about a minute apart (45 s + up to 30 s jitter); 60 profiles and 100 connection pages per day;
+One request at a time, about 45 seconds apart (35 s + up to 20 s jitter); 300 profiles a day by default (each account can choose up
+to 500 in Runs) and 100 connection pages per day. A scheduled re-check of someone already held in full is light: the top card
+and experience only, 2 requests instead of 4, with a full fetch again once the last one is 90 days old. Ordinary contacts are
+re-checked every 45 days, recently active ones every 14, starred ones every 7.
 LinkedIn throttling (429, 403, or a GraphQL "Fuse limit was reached" error) pauses for 1 h, doubling up to 24 h, and never
 overwrites stored data; 401/403 stops until you log back in to LinkedIn. LinkedIn cookies never leave the browser.
 This uses LinkedIn's private web API, which its user agreement doesn't allow; accounts can be restricted.

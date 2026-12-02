@@ -64,11 +64,16 @@ async function profileCall(fetcher: VoyagerFetcher, cfg: VoyagerConfig, slug: st
 
 // One profile = 4 calls, one after another with a small gap. The top card is required; the other three
 // sections degrade to "partial" on parse or HTTP errors, except auth and rate-limit errors which abort.
+//
+// A light re-check (opts.light) is 2 calls: the top card and experience, which carry everything the feed's
+// signals are built from (headline, jobs). About and education are not asked for and are reported as
+// partial, so what's stored is kept.
 export async function fetchProfile(
   fetcher: VoyagerFetcher,
   cfg: VoyagerConfig,
   slug: string,
   sleep: (ms: number) => Promise<void> = (ms) => new Promise((r) => setTimeout(r, ms)),
+  opts: { light?: boolean } = {},
 ): Promise<ProfileFetchResult> {
   try {
     const top = parseTopCard(await profileCall(fetcher, cfg, slug), slug);
@@ -85,16 +90,18 @@ export async function fetchProfile(
       }
     };
 
-    const bio = await section("about", parseAbout);
+    const light = opts.light === true;
+    const bio = light ? undefined : await section("about", parseAbout);
     // Skills ride along in the experience response, so they cost no extra request.
     const exp = await section("experience", (b) => ({ items: parseExperience(b), skills: parseSkills(b) }));
     const experience = exp?.items;
-    const education = await section("education", parseEducation);
+    const education = light ? undefined : await section("education", parseEducation);
 
     const partial_sections = { about: bio === undefined, experience: experience === undefined, education: education === undefined };
     return {
       kind: "completed",
-      partial: Object.values(partial_sections).some(Boolean),
+      // On a light re-check only experience can fail; the two skipped sections don't count.
+      partial: light ? partial_sections.experience : Object.values(partial_sections).some(Boolean),
       profile: {
         ...top,
         bio: bio ?? null,
@@ -102,6 +109,7 @@ export async function fetchProfile(
         ...(exp ? { skills: exp.skills } : {}),
         education: education ?? [],
         partial_sections,
+        ...(light ? { light: true } : {}),
       },
     };
   } catch (e) {

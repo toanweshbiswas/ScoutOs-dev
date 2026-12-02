@@ -74,7 +74,7 @@ export async function RunPanelView({ full }: { full?: boolean }) {
   const [run, counts] = await Promise.all([loadRunPanel(userId), loadNavCounts(userId)]);
   const headlineFounders = counts.founders;
   const donePct = run.profilesTotal ? Math.floor((run.profilesDone / run.profilesTotal) * 1000) / 10 : 0;
-  const faster = [100, 150, 300].filter((n) => n > run.dailyCap && n <= run.maxDailyCap);
+  const faster = [100, 150, 300, 400, 500].filter((n) => n > run.dailyCap && n <= run.maxDailyCap);
   const remaining = run.profilesTotal - run.profilesDone;
   const st = runStatus(run);
   const max = Math.max(1, ...run.byType.map((t) => t.count));

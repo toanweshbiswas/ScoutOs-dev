@@ -90,6 +90,27 @@ test("fetchProfile: a failing section makes it partial, not failed", async () =>
   }
 });
 
+test("fetchProfile: a light re-check asks for the top card and experience only", async () => {
+  const f = fixtureFetcher();
+  const r = await fetchProfile(f.fetch, cfg, "jane-doe-demo", noSleep, { light: true });
+  assert.deepEqual(f.calls, ["profile", "experience"]);
+  assert.equal(r.kind, "completed");
+  if (r.kind !== "completed") return;
+  assert.equal(r.partial, false, "skipped sections don't make a light re-check partial");
+  assert.equal(r.profile.light, true);
+  assert.equal(r.profile.experience[0].company, "Example Ventures");
+  assert.deepEqual(r.profile.partial_sections, { about: true, experience: false, education: true });
+  const fields = linkedInFields(r.profile);
+  assert.equal("bio" in fields || "education" in fields, false, "skipped sections must not overwrite stored data");
+  assert.equal("experience" in fields && "headline" in fields, true);
+
+  // Experience failing is still partial, and a throttle still stops the queue.
+  const failed = await fetchProfile(fixtureFetcher({ experience: 500 }).fetch, cfg, "jane-doe-demo", noSleep, { light: true });
+  assert.equal(failed.kind === "completed" && failed.partial, true);
+  const limited = await fetchProfile(fixtureFetcher({ experience: 429 }).fetch, cfg, "jane-doe-demo", noSleep, { light: true });
+  assert.deepEqual(limited.kind === "failed" && limited.reason, "rate_limited");
+});
+
 test("fetchProfile: 401 means logged out; 429 means rate limited", async () => {
   const a = await fetchProfile(fixtureFetcher({ experience: 401 }).fetch, cfg, "jane-doe-demo", noSleep);
   assert.deepEqual(a.kind === "failed" && a.reason, "logged_out");

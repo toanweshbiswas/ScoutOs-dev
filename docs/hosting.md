@@ -19,7 +19,7 @@ Users ──► sapienos-ai.netlify.app (forwards) ──► Vercel, Singapore �
 | `SUPABASE_SECRET_KEY`, `AUTH_JWT_SECRET`, `POWERSYNC_PRIVATE_KEY` | same |
 | PowerSync's database role password | the PowerSync dashboard |
 
-Never in the Mac app, the browser code, the Chrome extension, git or the public releases repo (audited
+Never in the Mac app, the browser code, git or the public releases repo (audited
 2026-10-22: none found). Installed apps only ever hold a per-device sync token (revocable from the admin panel) and
 the signed-in user's own session. The public Supabase key can't read or write any app table (migration 0019 removes
 the public data API's access; row-level security stays on as a second layer).

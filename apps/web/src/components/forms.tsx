@@ -71,7 +71,7 @@ type ExtMessage =
   | { type: "mesh-ext:paired"; deviceId: string }
   | { type: "mesh-ext:pair-failed"; error: string };
 
-// Talks to the extension's content script on this page (window.postMessage, same origin only).
+// Talks to the sync client embedded in the page (the Mac app, via window.postMessage, same origin only).
 function useExtension(onMessage?: (m: ExtMessage) => void) {
   const [ext, setExt] = useState<{
     detected: boolean | null;
@@ -124,7 +124,6 @@ export function ExtensionAutoPair({ ensure }: { ensure: (deviceId: string | null
 
 // LinkedIn settings page: shows what the automatic pairing did, with a manual fallback.
 export function PairButton({ pair }: { pair: (client: "desktop" | "extension") => Promise<Creds> }) {
-  const [token, setToken] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const { ext, send, command } = useExtension((m) => {
@@ -132,13 +131,11 @@ export function PairButton({ pair }: { pair: (client: "desktop" | "extension") =
     if (m.type === "mesh-ext:paired") setError(null);
   });
 
-  async function connect(manual: boolean) {
+  async function connect() {
     setPending(true);
     setError(null);
     try {
-      const creds = await pair(ext.desktop ? "desktop" : "extension");
-      if (manual) setToken(creds.token);
-      else send(creds);
+      send(await pair("desktop"));
     } finally {
       setPending(false);
     }
@@ -146,13 +143,11 @@ export function PairButton({ pair }: { pair: (client: "desktop" | "extension") =
 
   return (
     <div style={{ display: "grid", gap: 10 }}>
-      {ext.detected === null && <div className="small muted">Looking for the extension…</div>}
+      {ext.detected === null && <div className="small muted">Looking for the Mac app…</div>}
       {ext.detected && ext.paired && !error && (
-        <div className="okc">
-          {ext.desktop ? "Mac app connected." : "Extension connected."} It pairs and renews its access automatically.
-        </div>
+        <div className="okc">Mac app connected. It pairs and renews its access automatically.</div>
       )}
-      {ext.detected && !ext.paired && !error && <div className="small muted">Connecting the {ext.desktop ? "Mac app" : "extension"}…</div>}
+      {ext.detected && !ext.paired && !error && <div className="small muted">Connecting the Mac app…</div>}
       {ext.desktop && ext.linkedInSession === false && (
         <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
           <span className="warnc">Not signed in to LinkedIn in the app.</span>
@@ -166,35 +161,24 @@ export function PairButton({ pair }: { pair: (client: "desktop" | "extension") =
       )}
       {ext.detected === false && (
         <div className="small warnc">
-          Neither the Mac app nor the Chrome extension is running for this page. 
-          Open this app in the SapienOs Mac app, or load the extension at chrome://extensions (Load unpacked →
-          apps/extension/dist) and reload this page.
+          The Mac app isn&apos;t running for this page. Open SapienOs in the Mac app, or <a className="tlink blue" href="/download">get the Mac app</a>, and reload this page.
         </div>
       )}
-      {error && <div className="err">The extension couldn&apos;t pair: {error}</div>}
+      {error && <div className="err">The Mac app couldn&apos;t connect: {error}</div>}
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
         {ext.detected && (
-          <button className="tlink" onClick={() => connect(false)} disabled={pending}>{pending ? "Reconnecting…" : "Reconnect"}</button>
+          <button className="tlink" onClick={() => connect()} disabled={pending}>{pending ? "Reconnecting…" : "Reconnect"}</button>
         )}
-        {!ext.desktop && <button className="tlink" onClick={() => connect(true)} disabled={pending}>Pair manually with a token</button>}
       </div>
-      {token && (
-        <div className="small">
-          <div className="muted">Paste this into the extension popup under “Pair with a token”. It is shown only once.</div>
-          <code style={{ display: "block", wordBreak: "break-all", padding: 8, marginTop: 6, background: "var(--chip)", borderRadius: 6 }}>{token}</code>
-        </div>
-      )}
     </div>
   );
 }
 
-// Shown at the top of every page until LinkedIn is linked, with the way to connect for wherever you are:
-// inside the Mac app (sign in to LinkedIn in its window), in Chrome with the extension (sign in to linkedin.com
-// there), or in a plain browser (open the Mac app, or install the extension).
+// Shown at the top of every page until LinkedIn is linked. LinkedIn syncs only inside the Mac app (which holds
+// the LinkedIn login in its own window); a plain browser points the user at the Mac app.
 type LinkedInState = "connected" | "syncing" | "paused" | "signed_out" | "not_linked" | "no_device";
 export function LinkedInSignInBanner({ state }: { state: LinkedInState }) {
   const { ext, command } = useExtension();
-  const [steps, setSteps] = useState(false);
   const linked = state === "connected" || state === "syncing" || state === "paused";
   if (ext.detected === null) return null;
 
@@ -219,34 +203,11 @@ export function LinkedInSignInBanner({ state }: { state: LinkedInState }) {
   }
   if (linked) return null;
 
-  // Chrome with the extension: it syncs with the LinkedIn login in this browser.
-  if (ext.detected) {
-    return (
-      <Bar text={<><b>Connect LinkedIn.</b> The extension syncs with your LinkedIn login in this browser. Sign in to linkedin.com here; syncing starts within a minute.</>}>
-        <a className="btn" href="https://www.linkedin.com/login" target="_blank" rel="noreferrer">Sign in to LinkedIn</a>
-      </Bar>
-    );
-  }
-
-  // Plain browser: nothing here can reach LinkedIn, so point at the two things that can.
+  // Plain browser: nothing here can reach LinkedIn, so point at the Mac app, which can.
   return (
-    <Bar
-      text={
-        <>
-          <b>Connect LinkedIn.</b> SapienOs syncs LinkedIn through the Mac app, which signs in with your LinkedIn account, or
-          through the Chrome extension.
-          {steps && (
-            <ol className="small" style={{ margin: "8px 0 0", paddingLeft: 18, lineHeight: "20px" }}>
-              <li>In Chrome, open <code>chrome://extensions</code> and turn on <b>Developer mode</b> (top right).</li>
-              <li>Click <b>Load unpacked</b> and choose the folder <code>apps/extension/dist</code> in SapienOs.</li>
-              <li>Sign in to linkedin.com in Chrome, then open SapienOs in Chrome. It connects by itself.</li>
-            </ol>
-          )}
-        </>
-      }
-    >
+    <Bar text={<><b>Connect LinkedIn.</b> SapienOs syncs LinkedIn through the Mac app, which signs in with your LinkedIn account.</>}>
       <a className="btn" href="sapienos://open">Open the Mac app</a>
-      {!steps && <button className="btn ghost" onClick={() => setSteps(true)}>Use the Chrome extension</button>}
+      <a className="btn ghost" href="/download">Get the Mac app</a>
     </Bar>
   );
 }
