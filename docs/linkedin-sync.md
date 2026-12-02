@@ -28,8 +28,10 @@ Mac app is the only host.)
 | Work | LinkedIn calls | Data |
 |---|---|---|
 | Connections page | Connection count, then a list of 40, newest first | Each connection as a contact |
-| Full profile | 4 calls, a few seconds apart: top card, About, experience, education | Headline, bio, jobs, education, skills, photo link |
-| Light re-check | 2 calls: top card and experience | Headline, jobs, skills, photo link (About and education are kept as stored) |
+| Full profile | 3 calls, a few seconds apart: top card, experience, education | Headline, jobs, education, skills, photo link |
+| Light re-check | 2 calls: top card and experience | Headline, jobs, skills, photo link (education kept as stored) |
+
+The **About / bio** section is no longer fetched (it cost a request per profile and isn't used for change signals); any previously stored bio is kept.
 
 After each profile upload the server compares it with the stored copy and turns differences into signals: new job,
 promotion, headline change, left a role, between roles.
@@ -37,8 +39,9 @@ promotion, headline change, left a role, between roles.
 ## Safety logic
 
 - **Pace:** about one profile every 45 seconds, with random jitter.
-- **Light re-checks:** a scheduled re-check of someone already held in full fetches 2 requests, not 4. A full fetch
-  runs again once the last one is 90 days old (`RECHECK_FULL_DAYS`).
+- **Light re-checks:** a scheduled re-check fetches 2 requests (top card + experience), not 3. Education isn't a
+  signal and rarely changes, so it is fetched once at import and re-checked only about yearly (`RECHECK_FULL_DAYS`),
+  or sooner if it never captured.
 - **Throttling:** a 429, 403, 999 or LinkedIn's "Fuse limit" error pauses the queue and never overwrites stored data.
 - **Logged out:** a 401 or a redirect to the login page stops work until the user signs in again.
 - **Cookies:** they stay on the device. Only the `JSESSIONID` value is sent, and only to LinkedIn, as the

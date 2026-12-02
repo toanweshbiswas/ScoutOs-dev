@@ -151,7 +151,7 @@ test("a light re-check makes two profile requests and says so in the result", as
   assert.deepEqual(linkedIn, ["profile", "experience"]);
   const result = h.posted.find((p) => p.path === "/api/ext/jobs/j1/result")?.body as { light?: boolean; partial_sections: Record<string, boolean> };
   assert.equal(result.light, true);
-  assert.deepEqual(result.partial_sections, { about: true, experience: false, education: true });
+  assert.deepEqual(result.partial_sections, { experience: false, education: true });
 });
 
 test("pairing rejects junk", async () => {

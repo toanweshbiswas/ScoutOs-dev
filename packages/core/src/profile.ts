@@ -94,7 +94,9 @@ function sortWork(items: WorkItem[]): WorkItem[] {
 export function linkedInFields(p: LinkedInProfile): Partial<Record<FieldName, unknown>> {
   const out: Partial<Record<FieldName, unknown>> = {};
   for (const f of SCALAR_FIELDS) if (f !== "bio" && p[f] !== null) out[f] = p[f];
-  if (!p.partial_sections.about) out.bio = p.bio;
+  // Only write bio when a client actually fetched the About section (about === false). Newer clients don't
+  // fetch it (about is undefined), so the stored bio is left untouched rather than cleared.
+  if (p.partial_sections.about === false) out.bio = p.bio ?? null;
   if (!p.partial_sections.experience) out.experience = p.experience;
   if (!p.partial_sections.education) out.education = p.education;
   return out;

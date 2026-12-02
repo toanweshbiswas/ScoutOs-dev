@@ -58,10 +58,10 @@ const fixtureFetcher = (overrides: Record<string, number> = {}): { fetch: Voyage
 };
 const noSleep = async () => {};
 
-test("fetchProfile: full profile from the four sections", async () => {
+test("fetchProfile: full profile fetches top card, experience and education (no About)", async () => {
   const f = fixtureFetcher();
   const r = await fetchProfile(f.fetch, cfg, "jane-doe-demo", noSleep);
-  assert.deepEqual(f.calls, ["profile", "about", "experience", "education"]);
+  assert.deepEqual(f.calls, ["profile", "experience", "education"]);
   assert.equal(r.kind, "completed");
   if (r.kind !== "completed") return;
   const p = r.profile;
@@ -70,7 +70,8 @@ test("fetchProfile: full profile from the four sections", async () => {
   assert.equal(p.location, "Bengaluru, Karnataka, India");
   assert.equal(p.country, "IN");
   assert.equal(p.avatar_url, "https://media.licdn.com/dms/image/v2/demo/profile-displayphoto-shrink_400_400/0/demo.jpg");
-  assert.equal(p.bio, "Early-stage investor. Previously built payments products.");
+  assert.equal(p.bio ?? null, null, "About/bio is no longer fetched");
+  assert.equal("bio" in linkedInFields(p), false, "bio must not be written when About isn't fetched");
   assert.deepEqual(p.experience, [
     { company: "Example Ventures", role: "Partner", start_date: "2022-03", end_date: null, description: "Leads seed investments in fintech." },
     { company: "Acme Payments", role: "Head of Product", start_date: "2019-01", end_date: "2022-02", description: null },
@@ -85,7 +86,7 @@ test("fetchProfile: a failing section makes it partial, not failed", async () =>
   assert.equal(r.kind, "completed");
   if (r.kind === "completed") {
     assert.equal(r.partial, true);
-    assert.deepEqual(r.profile.partial_sections, { about: false, experience: false, education: true });
+    assert.deepEqual(r.profile.partial_sections, { experience: false, education: true });
     assert.equal("education" in linkedInFields(r.profile), false, "partial sections must not overwrite stored data");
   }
 });
@@ -99,7 +100,7 @@ test("fetchProfile: a light re-check asks for the top card and experience only",
   assert.equal(r.partial, false, "skipped sections don't make a light re-check partial");
   assert.equal(r.profile.light, true);
   assert.equal(r.profile.experience[0].company, "Example Ventures");
-  assert.deepEqual(r.profile.partial_sections, { about: true, experience: false, education: true });
+  assert.deepEqual(r.profile.partial_sections, { experience: false, education: true });
   const fields = linkedInFields(r.profile);
   assert.equal("bio" in fields || "education" in fields, false, "skipped sections must not overwrite stored data");
   assert.equal("experience" in fields && "headline" in fields, true);

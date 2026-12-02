@@ -1,4 +1,4 @@
-import { betweenRoles, classifyChanges, isFounderSignal, looksLikeFounder, type BetweenRoles, type ChangeRow, type Signal, type SignalType, type WorkItem } from "@mesh/core";
+import { betweenRoles, classifyChanges, detectInstitutes, isFounderSignal, looksLikeFounder, type BetweenRoles, type ChangeRow, type Signal, type SignalType, type WorkItem } from "@mesh/core";
 
 // The people list's model, shared by the server (lib/feed.ts, lib/crm.ts) and the Mac app's on-device copy
 // (lib/local/people.ts), so both build exactly the same list. Pure: no database, no server-only imports.
@@ -31,6 +31,7 @@ export interface PersonRow extends PersonRef {
   starred: boolean;
   founder: boolean;
   between: BetweenRoles | null; // every role on their profile has ended and nothing new is listed (see @mesh/core)
+  alumni: string[]; // elite institutes named in the headline (and education, where loaded): the "Elite alumni" group
   lastSignalAt: Date | null;
   fetched: boolean;
   hasNotes: boolean;
@@ -117,6 +118,7 @@ export function buildPeople(rows: PersonRaw[], signals: { at: Date; person: { id
       const name = r.name ?? r.slug ?? "Unnamed";
       const work = (r.work ?? []).map((w) => `${w.role ?? ""} ${w.company}`).join(" ");
       const skills = r.skills ?? [];
+      const alumni = detectInstitutes(r.headline);
       return {
         id: r.id,
         name,
@@ -127,6 +129,7 @@ export function buildPeople(rows: PersonRaw[], signals: { at: Date; person: { id
         founder: Boolean(s?.founder) || looksLikeFounder(r.headline),
         // Only from a complete profile: a partial one may be missing the current role.
         between: r.fetched && !r.partial ? betweenRoles(r.work, r.headline) : null,
+        alumni,
         lastSignalAt: s?.at ?? null,
         fetched: r.fetched,
         hasNotes: r.has_notes,
@@ -134,7 +137,7 @@ export function buildPeople(rows: PersonRaw[], signals: { at: Date; person: { id
         skills,
         strength: strengthOf({ starred: r.starred, recentNotes: r.recent_notes, keep: r.keep, cadenceGroup: r.cadence_group, reminder: r.reminder }),
         createdAt: new Date(r.created_at),
-        hay: `${name} ${r.headline ?? ""} ${work} ${r.location ?? ""} ${skills.join(" ")}`.toLowerCase(),
+        hay: `${name} ${r.headline ?? ""} ${work} ${r.location ?? ""} ${skills.join(" ")} ${alumni.join(" ")}`.toLowerCase(),
       };
     })
     // The id breaks ties between people with the same name, so every copy of the list orders them the same way.
@@ -207,6 +210,7 @@ export function searchPeople(rows: PersonRow[], q: string): PersonRow[] {
         : w === "notes" ? p.hasNotes
         : w === "starred" ? p.starred
         : w === "between" ? Boolean(p.between)
+        : w === "alumni" || w === "elite" ? p.alumni.length > 0
         : p.hay.includes(w);
       return neg ? !hit : hit;
     }),

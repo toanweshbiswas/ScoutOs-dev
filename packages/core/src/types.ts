@@ -32,14 +32,16 @@ export const LinkedInProfile = z.object({
   avatar_url: z.string().url().nullable(),
   location: z.string().nullable(),
   country: z.string().nullable(),
-  bio: z.string().nullable(),
+  // The About/bio section is no longer fetched; older clients (<=0.1.5) may still send it, so it's optional.
+  bio: z.string().nullable().optional(),
   experience: z.array(WorkItem),
   education: z.array(EducationItem),
   // Absent when the experience section didn't load (or from older clients): keep what was there.
   skills: z.array(z.string().min(1).max(80)).max(100).optional(),
-  partial_sections: z.object({ experience: z.boolean(), education: z.boolean(), about: z.boolean() }),
-  // A light re-check: only the top card and experience were asked for. About and education are marked
-  // partial so stored values are kept, and that alone doesn't make the profile incomplete.
+  // `about` is optional: newer clients don't fetch it, older ones still report it.
+  partial_sections: z.object({ experience: z.boolean(), education: z.boolean(), about: z.boolean().optional() }),
+  // A light re-check: only the top card and experience were asked for. Education is marked partial so the
+  // stored value is kept, and that alone doesn't make the profile incomplete.
   light: z.boolean().optional(),
 });
 export type LinkedInProfile = z.infer<typeof LinkedInProfile>;

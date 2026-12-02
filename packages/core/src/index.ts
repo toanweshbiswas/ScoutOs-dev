@@ -5,3 +5,4 @@ export * from "./linkedin/config.ts";
 export * from "./linkedin/parse.ts";
 export * from "./linkedin/fetch.ts";
 export * from "./signals.ts";
+export * from "./institutes.ts";

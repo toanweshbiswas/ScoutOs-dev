@@ -63,6 +63,7 @@ const TIPS: [string, string][] = [
   ["[swiggy zepto]", "Use [ ] to match either word"],
   ["notes", "People you've written a note about"],
   ["between", "Left their last role, nothing new listed"],
+  ["alumni", "Elite-institute alumni (IIT, IIM, Oxford…)"],
   ["-accel", "Put - before a word to exclude it"],
 ];
 
@@ -142,7 +143,7 @@ export interface GroupModel {
 
 // One group, like Mesh: its people (or, on Highlights, the feed for just them). Starred, Founder watch and Between
 // roles are built in; anything else is one of the user's groups, or null when there's no such group.
-export const BUILT_IN_GROUPS = ["starred", "founder", "between"];
+export const BUILT_IN_GROUPS = ["starred", "founder", "between", "alumni"];
 export function groupModel(x: {
   id: string;
   people: PersonRow[];
@@ -163,7 +164,9 @@ export function groupModel(x: {
         ? x.people.filter((p) => p.founder)
         : x.id === "between"
           ? x.people.filter((p) => p.between)
-          : x.people.filter((p) => x.memberIds?.has(p.id));
+          : x.id === "alumni"
+            ? x.people.filter((p) => p.alumni.length)
+            : x.people.filter((p) => x.memberIds?.has(p.id));
   const view = x.view === "highlights" ? "highlights" : "people";
   const sort = parseSort(x.sort);
   // Between roles lists whoever left most recently first, unless another order is picked.
@@ -204,6 +207,8 @@ export function GroupMain({ m }: { m: GroupModel }) {
       <>
         <span style={{ display: "grid" }}>{Icon.logout(13)}</span> Between roles
       </>
+    ) : id === "alumni" ? (
+      <>Elite alumni</>
     ) : null;
   return (
     <>
@@ -276,7 +281,9 @@ export function GroupMain({ m }: { m: GroupModel }) {
                   ? "Use the star on any signal or person to add them here."
                   : id === "between"
                     ? "People whose every role on LinkedIn has ended, with nothing new listed (no new company, stealth or founder role), show up here once their full profile is fetched."
-                    : "People who leave a role without joining somewhere, or whose headline mentions a new venture, show up here."}
+                    : id === "alumni"
+                      ? "People whose LinkedIn headline names a top institute (IIT, IIM, BITS, NIT, ISB, Russell Group, top global business schools) show up here."
+                      : "People who leave a role without joining somewhere, or whose headline mentions a new venture, show up here."}
               </div>
             )
           ) : (
@@ -294,6 +301,11 @@ export function GroupMain({ m }: { m: GroupModel }) {
                       Left {p.between.company}
                       {p.between.end ? ` · ${monthYear(p.between.end)}` : ""}
                       {p.between.onBreak ? " · on a career break" : ""}
+                    </span>
+                  ) : id === "alumni" && p.alumni.length ? (
+                    <span className="cap" title={p.alumni.join(", ")}>
+                      {p.alumni.slice(0, 2).join(" · ")}
+                      {p.alumni.length > 2 ? ` +${p.alumni.length - 2}` : ""}
                     </span>
                   ) : undefined
                 }

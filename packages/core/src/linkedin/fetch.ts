@@ -1,6 +1,6 @@
 import type { ConnectionsPage, JobFailReason, LinkedInProfile } from "../types.ts";
 import { CONNECTIONS_SUMMARY_PATH, ME_PATH, connectionsPath, voyagerPath, type Section, type VoyagerConfig } from "./config.ts";
-import { parseAbout, parseConnections, parseConnectionsTotal, parseEducation, parseExperience, parseSkills, parseTopCard } from "./parse.ts";
+import { parseConnections, parseConnectionsTotal, parseEducation, parseExperience, parseSkills, parseTopCard } from "./parse.ts";
 
 export interface VoyagerResponse {
   status: number;
@@ -91,20 +91,20 @@ export async function fetchProfile(
     };
 
     const light = opts.light === true;
-    const bio = light ? undefined : await section("about", parseAbout);
+    // The About/bio section is no longer fetched: it cost a request per profile and isn't used for signals.
     // Skills ride along in the experience response, so they cost no extra request.
     const exp = await section("experience", (b) => ({ items: parseExperience(b), skills: parseSkills(b) }));
     const experience = exp?.items;
     const education = light ? undefined : await section("education", parseEducation);
 
-    const partial_sections = { about: bio === undefined, experience: experience === undefined, education: education === undefined };
+    // partial_sections no longer includes `about`; experience (+ education on a full fetch) is all that can fail.
+    const partial_sections = { experience: experience === undefined, education: education === undefined };
     return {
       kind: "completed",
-      // On a light re-check only experience can fail; the two skipped sections don't count.
+      // On a light re-check only experience can fail; the skipped education section doesn't count.
       partial: light ? partial_sections.experience : Object.values(partial_sections).some(Boolean),
       profile: {
         ...top,
-        bio: bio ?? null,
         experience: experience ?? [],
         ...(exp ? { skills: exp.skills } : {}),
         education: education ?? [],

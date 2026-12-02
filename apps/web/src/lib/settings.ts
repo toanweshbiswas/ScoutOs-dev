@@ -29,7 +29,7 @@ const schema = z.object({
   RECHECK_ACTIVE_DAYS: num(14, 3, 365), // a signal, note or reminder recently
   RECHECK_EVERYONE_DAYS: num(45, 7, 365),
   // Re-checks are light (top card + experience, 2 requests) until the last full fetch (all 4) is this old.
-  RECHECK_FULL_DAYS: num(90, 1, 365),
+  RECHECK_FULL_DAYS: num(365, 1, 1095),
   RECHECK_ACTIVE_WINDOW_DAYS: num(60, 7, 365), // what counts as "recently"
 
   // What the feed shows.

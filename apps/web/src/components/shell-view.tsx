@@ -19,7 +19,7 @@ export interface ShellData {
   email: string | null;
   admin: boolean;
   feedOpen: number; // open items on Home (the dot)
-  counts: { people: number; starred: number; founders: number; between: number };
+  counts: { people: number; starred: number; founders: number; between: number; alumni: number };
   notes: number;
   groups: { id: string; name: string; color: GroupColor; members: number }[];
   prefs: { showNotes: boolean; showFounderWatch: boolean };
@@ -90,6 +90,9 @@ export function ShellView({
             )}
             <NavLink href="/groups/between" current={group === "between"}>
               <span style={{ color: "var(--fg-2)" }}>{Icon.logout(14)}</span>Between roles<span className="ct">{counts.between}</span>
+            </NavLink>
+            <NavLink href="/groups/alumni" current={group === "alumni"}>
+              <span style={{ color: "var(--tag-fg)" }}>{Icon.spark(14)}</span>Elite alumni<span className="ct">{counts.alumni}</span>
             </NavLink>
             {data.groups.map((g) => (
               <NavLink key={g.id} href={`/groups/${g.id}`} current={group === g.id}>

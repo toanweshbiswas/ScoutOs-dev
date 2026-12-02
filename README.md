@@ -85,7 +85,7 @@ runs by itself:
 
 - **Contact sync:** pages through your LinkedIn connections (newest first, 40 per page) and turns each one into
   a contact; re-syncs every 24 h and stops at the first page with nobody new. "Sync now" forces a run.
-- **Full profiles:** every imported connection is queued for a full refresh (experience, education, About),
+- **Full profiles:** every imported connection is queued for a full refresh (experience and education),
   bound by the daily cap. Turn it off on the LinkedIn page. You can still add a single profile by URL.
 
 - `MOCK_VOYAGER=1` points the agent at local fixtures (`packages/core/fixtures`), so you can try the
@@ -99,7 +99,7 @@ runs by itself:
 
 One request at a time, about 45 seconds apart (35 s + up to 20 s jitter); 300 profiles a day by default (each account can choose up
 to 500 in Runs) and 100 connection pages per day. A scheduled re-check of someone already held in full is light: the top card
-and experience only, 2 requests instead of 4, with a full fetch again once the last one is 90 days old. Ordinary contacts are
+and experience only, 2 requests instead of 3. Education (not used for any signal) is fetched once at import and re-checked only about yearly, so re-checks stay light. Ordinary contacts are
 re-checked every 45 days, recently active ones every 14, starred ones every 7.
 LinkedIn throttling (429, 403, or a GraphQL "Fuse limit was reached" error) pauses for 1 h, doubling up to 24 h, and never
 overwrites stored data; 401/403 stops until you log back in to LinkedIn. LinkedIn cookies never leave the browser.

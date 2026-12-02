@@ -132,7 +132,7 @@ export default async function People({
               key={p.id}
               selected={p.id === sel}
               previewHref={withSel("/people", { tab: "archive" }, p.id)}
-              p={{ ...p, location: null, starred: false, founder: false, between: null, lastSignalAt: null, fetched: true, hasNotes: false, signalTypes: [], skills: [], strength: "low", createdAt: p.archivedAt, hay: "" }}
+              p={{ ...p, location: null, starred: false, founder: false, between: null, alumni: [], lastSignalAt: null, fetched: true, hasNotes: false, signalTypes: [], skills: [], strength: "low", createdAt: p.archivedAt, hay: "" }}
               extra={<span className="cap">{agoText(p.archivedAt)}</span>}
             />
           ))
