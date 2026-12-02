@@ -24,7 +24,15 @@ async function latest(): Promise<{ version: string; sizeMb: number; date: string
     return {
       version: rel.tag_name.replace(/^v/, ""),
       sizeMb: Math.round(asset.size / 1048576),
-      date: new Date(rel.published_at).toLocaleDateString("en", { day: "numeric", month: "short", year: "numeric" }),
+      date:
+        new Date(rel.published_at).toLocaleString("en-US", {
+          day: "numeric",
+          month: "short",
+          year: "numeric",
+          hour: "numeric",
+          minute: "2-digit",
+          timeZone: "Asia/Kolkata",
+        }) + " IST",
     };
   } catch {
     return null;
@@ -50,7 +58,7 @@ export default async function Download() {
           <p className="notice" style={{ margin: 0 }}>The installer isn&apos;t available right now. Try again in a few minutes.</p>
         )}
         <span className="small muted">
-          {rel ? `Version ${rel.version} · ${rel.sizeMb} MB · ${rel.date} · ` : ""}For Macs with Apple silicon (M1 or newer)
+          {rel ? `Version ${rel.version} · ${rel.sizeMb} MB · Updated ${rel.date} · ` : ""}For Macs with Apple silicon (M1 or newer)
         </span>
 
         <ol className="dl-steps">
