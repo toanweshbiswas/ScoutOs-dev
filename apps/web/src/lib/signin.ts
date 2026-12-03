@@ -5,7 +5,8 @@ import { createServerClient } from "@supabase/ssr";
 import { jwtVerify, SignJWT } from "jose";
 import { signInAllowed } from "./admin";
 import { db, one } from "./db";
-import { env, supabaseConfigured } from "./env";
+import { env, googleAuthConfigured, supabaseConfigured } from "./env";
+import { buildAuthUrl, exchangeCode, newState, newVerifier, upsertUser } from "./google-auth";
 
 // Sign in through Supabase Auth (Google today; Apple once it's set up in Supabase). Supabase owns the accounts
 // (auth.users in the Supabase database), so the first sign-in is the sign-up. After Supabase confirms who you
@@ -43,16 +44,20 @@ export interface Flow {
   next: string;
   intent: "login" | "signup";
   desktop: string | null; // the Mac app's challenge when it started this sign-in
+  v: string | null; // direct Google OAuth: the PKCE code_verifier (never sent to Google)
+  s: string | null; // direct Google OAuth: the CSRF state echoed back on the callback
 }
 
 // Only same-site paths after sign-in: never an open redirect.
 export const safeNext = (n: string | null | undefined) => (n && /^\/(?!\/)[\w\-/?=&%.#]*$/.test(n) && !n.startsWith("/auth/") ? n : "/");
 
-export async function flowCookie(opts: { next: string | null; intent: string | null; desktop: string | null }): Promise<string> {
+export async function flowCookie(opts: { next: string | null; intent: string | null; desktop: string | null; verifier?: string | null; state?: string | null }): Promise<string> {
   const flow: Flow = {
     next: safeNext(opts.next),
     intent: opts.intent === "signup" ? "signup" : "login",
     desktop: opts.desktop && /^[\w-]{43}$/.test(opts.desktop) ? opts.desktop : null,
+    v: opts.verifier ?? null,
+    s: opts.state ?? null,
   };
   return new SignJWT({ ...flow }).setProtectedHeader({ alg: "HS256" }).setIssuedAt().setExpirationTime("10m").sign(secret());
 }
@@ -67,23 +72,38 @@ export async function readFlow(cookie: string | undefined): Promise<Flow | null>
   }
 }
 
-// /auth/<provider>: remembers this attempt and sends you to the provider via Supabase.
-// ?intent=signup|login only changes where errors land; ?desktop=<challenge> is added by the Mac app.
+// /auth/<provider>: remembers this attempt and sends you to the provider. Uses direct Google OAuth when it's
+// configured, otherwise Supabase. ?intent=signup|login only changes where errors land; ?desktop=<challenge> is
+// added by the Mac app.
 export async function startSignIn(provider: Provider, req: Request): Promise<Response> {
   const base = env().APP_BASE_URL;
   const q = new URL(req.url).searchParams;
-  if (!supabaseConfigured()) return NextResponse.redirect(`${base}/login?error=setup`);
-  const { data, error } = await (await supabase()).auth.signInWithOAuth({
-    provider,
-    options: { redirectTo: `${base}/auth/callback`, skipBrowserRedirect: true, queryParams: { prompt: "select_account" } },
-  });
-  if (error || !data.url) {
-    console.error("[auth] supabase sign-in start failed:", error?.message);
-    return NextResponse.redirect(`${base}/login?error=failed`);
+  const redirectUri = `${base}/auth/callback`;
+  let url: string;
+  let verifier: string | null = null;
+  let state: string | null = null;
+
+  if (googleAuthConfigured() && provider === "google") {
+    verifier = newVerifier();
+    state = newState();
+    url = buildAuthUrl({ redirectUri, state, verifier });
+  } else if (supabaseConfigured()) {
+    const { data, error } = await (await supabase()).auth.signInWithOAuth({
+      provider,
+      options: { redirectTo: redirectUri, skipBrowserRedirect: true, queryParams: { prompt: "select_account" } },
+    });
+    if (error || !data.url) {
+      console.error("[auth] supabase sign-in start failed:", error?.message);
+      return NextResponse.redirect(`${base}/login?error=failed`);
+    }
+    url = data.url;
+  } else {
+    return NextResponse.redirect(`${base}/login?error=setup`);
   }
-  const flow = await flowCookie({ next: q.get("next"), intent: q.get("intent"), desktop: q.get("desktop") });
+
+  const flow = await flowCookie({ next: q.get("next"), intent: q.get("intent"), desktop: q.get("desktop"), verifier, state });
   (await cookies()).set(FLOW_COOKIE, flow, { httpOnly: true, sameSite: "lax", secure: base.startsWith("https://"), path: "/auth", maxAge: 600 });
-  return NextResponse.redirect(data.url);
+  return NextResponse.redirect(url);
 }
 
 export class SignInError extends Error {
@@ -92,8 +112,27 @@ export class SignInError extends Error {
   }
 }
 
-// Trades the code Supabase sent back for the signed-in user. Returns their id in auth.users.
-export async function finishSignIn(code: string): Promise<{ userId: string; created: boolean }> {
+// Trades the code the provider sent back for the signed-in user. Returns their id in auth.users.
+// `flow` carries the PKCE verifier for the direct-Google path (ignored by the Supabase path).
+export async function finishSignIn(code: string, flow: Flow): Promise<{ userId: string; created: boolean }> {
+  if (googleAuthConfigured()) {
+    let profile: Awaited<ReturnType<typeof exchangeCode>>;
+    try {
+      profile = await exchangeCode({ code, verifier: flow.v ?? "", redirectUri: `${env().APP_BASE_URL}/auth/callback` });
+    } catch (e) {
+      console.error("[auth] google code exchange failed:", e instanceof Error ? e.message : e);
+      throw new SignInError("failed");
+    }
+    if (!profile.emailVerified) throw new SignInError("unverified");
+    const { userId, created } = await upsertUser(profile);
+    const verdict = await signInAllowed(userId, profile.email);
+    if (verdict !== "ok") {
+      if (created) await (await db()).query("delete from auth.users where id = $1", [userId]).catch(() => {});
+      throw new SignInError(verdict);
+    }
+    return { userId, created };
+  }
+
   const sb = await supabase();
   const { data, error } = await sb.auth.exchangeCodeForSession(code);
   await clearSupabaseCookies();

@@ -17,6 +17,10 @@ const schema = z.object({
   // Server-only secret key (sb_secret_…, or the legacy service_role key): profile photos go to Supabase
   // Storage when it's set, which a hosted server needs. Never sent to the browser.
   SUPABASE_SECRET_KEY: z.string().optional(),
+  // Direct Google OAuth (replaces Supabase Auth once set). From a Google Cloud OAuth "Web application" client,
+  // with redirect URI APP_BASE_URL + /auth/callback. The secret is server-only.
+  GOOGLE_CLIENT_ID: z.string().optional(),
+  GOOGLE_CLIENT_SECRET: z.string().optional(),
   // No-password sign-in for local development on the embedded database, when Supabase isn't set up.
   DEV_AUTH: z.enum(["0", "1"]).default("0"),
   // 1 = a single-user install on this computer: a production build that still uses the embedded database
@@ -66,4 +70,5 @@ export const captureVoyager = () => !isProd() && env().CAPTURE_VOYAGER === "1";
 export const localMode = () => env().LOCAL_MODE === "1";
 export const supabaseConfigured = () => Boolean(env().SUPABASE_URL && env().SUPABASE_PUBLISHABLE_KEY && env().DATABASE_URL);
 // Dev sign-in: development, or a localhost-only local install, and only while Supabase isn't set up.
-export const devAuth = () => (!isProd() || localMode()) && env().DEV_AUTH === "1" && !supabaseConfigured();
+export const googleAuthConfigured = () => Boolean(env().GOOGLE_CLIENT_ID && env().GOOGLE_CLIENT_SECRET);
+export const devAuth = () => (!isProd() || localMode()) && env().DEV_AUTH === "1" && !supabaseConfigured() && !googleAuthConfigured();

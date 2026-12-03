@@ -3,7 +3,7 @@ import { headers } from "next/headers";
 import { devLogin } from "@/app/actions";
 import { LoginForm } from "./forms";
 import { LocalDataSignedOut } from "./local-data";
-import { devAuth, supabaseConfigured } from "@/lib/env";
+import { devAuth, googleAuthConfigured, supabaseConfigured } from "@/lib/env";
 
 const ERRORS: Record<string, string> = {
   denied: "Sign-in was cancelled.",
@@ -17,7 +17,7 @@ const ERRORS: Record<string, string> = {
 
 // Log in and sign up are the same buttons (Supabase Auth): the first sign-in creates your account.
 export async function AuthCard({ mode, error, next, signedOut }: { mode: "login" | "signup"; error?: string; next?: string; signedOut?: boolean }) {
-  const ready = supabaseConfigured();
+  const ready = supabaseConfigured() || googleAuthConfigured();
   // The Mac app's window is Electron: no point offering it the Mac app.
   const inMacApp = /Electron\//.test((await headers()).get("user-agent") ?? "");
   const href = `/auth/google?${new URLSearchParams({ intent: mode, ...(next ? { next } : {}) })}`;
@@ -53,8 +53,8 @@ export async function AuthCard({ mode, error, next, signedOut }: { mode: "login"
           </a>
         ) : (
           <p className="notice" style={{ margin: 0 }}>
-            Sign-in needs Supabase: set <code>SUPABASE_URL</code>, <code>SUPABASE_PUBLISHABLE_KEY</code> and <code>DATABASE_URL</code>{" "}
-            in <code>apps/web/.env.local</code>.
+            Sign-in isn&apos;t set up yet. Set either <code>GOOGLE_CLIENT_ID</code> + <code>GOOGLE_CLIENT_SECRET</code> (direct Google),
+            or <code>SUPABASE_URL</code> + <code>SUPABASE_PUBLISHABLE_KEY</code> + <code>DATABASE_URL</code> (Supabase), in <code>apps/web/.env.local</code>.
           </p>
         )}
         {/* Until Supabase is set up, the local no-password sign-in keeps you from being locked out. */}

@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { SESSION_COOKIE, issueSessionToken, sessionCookie } from "@/lib/auth";
-import { env } from "@/lib/env";
+import { env, googleAuthConfigured } from "@/lib/env";
 import { FLOW_COOKIE, SignInError, createDesktopCode, finishSignIn, readFlow } from "@/lib/signin";
 
 // Supabase sends you back here after Google (or Apple). Logs in (the first time also creates the account),
@@ -17,11 +17,13 @@ export async function GET(req: Request) {
   };
   if (!flow) return back("expired");
   if (q.get("error") || !q.get("code")) return back("denied");
+  // Direct Google OAuth: the state echoed back must match the one we stored (CSRF guard).
+  if (googleAuthConfigured() && (!flow.s || q.get("state") !== flow.s)) return back("failed");
 
   let userId: string;
   let created: boolean;
   try {
-    ({ userId, created } = await finishSignIn(q.get("code")!));
+    ({ userId, created } = await finishSignIn(q.get("code")!, flow));
   } catch (e) {
     if (!(e instanceof SignInError)) console.error("[auth] sign-in failed:", e instanceof Error ? e.message : e);
     return back(e instanceof SignInError ? e.code : "failed");
