@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { audit, deleteUser, requireAdmin, signOutEverywhere, signupMode, userById, isAdminEmail } from "@/lib/admin";
 import { db } from "@/lib/db";
+import { setDailyCap } from "@/lib/linkedin";
 
 // Every action re-checks that the caller is an admin (server actions are reachable by anyone who has the id)
 // and writes to the activity log.
@@ -30,6 +31,18 @@ export async function addToAccessList(_: AdminResult, form: FormData): Promise<A
   }
   revalidatePath("/admin");
   return { ok: emails.length === 1 ? `${emails[0]} can now sign up.` : `${emails.length} emails can now sign up.` };
+}
+
+export async function setUserCap(id: string, cap: number): Promise<AdminResult> {
+  const admin = await requireAdmin();
+  const d = await db();
+  const u = await userById(d, id);
+  if (!u) return { error: "User not found." };
+  const n = Math.max(1, Math.min(500, Math.round(cap)));
+  await setDailyCap(id, n);
+  await audit(d, admin, "user.set_cap", u.email ?? null, { cap: n });
+  revalidatePath("/admin");
+  return { ok: `Daily cap set to ${n}.` };
 }
 
 export async function removeFromAccessList(email: string) {

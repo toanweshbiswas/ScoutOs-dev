@@ -1,8 +1,8 @@
 import Link from "next/link";
 import type { Metadata } from "next";
-import { AddAccessForm, LiveSync, RemoveAccessButton, SignupModeSwitch, UserActions } from "@/components/admin-client";
+import { AddAccessForm, LiveSync, RemoveAccessButton, SignupModeSwitch, UserActions, UserCap } from "@/components/admin-client";
 import { agoText } from "@/components/ui";
-import { SOCIALS, connectedSocials, liveActivity, loadAccessList, loadAudit, loadOverview, loadUsers, requireAdmin, signupMode, type AuditRow } from "@/lib/admin";
+import { SOCIALS, attentionCount, connectedSocials, liveActivity, loadAccessList, loadAudit, loadOverview, loadUsers, requireAdmin, signupMode, type AuditRow } from "@/lib/admin";
 
 export const metadata: Metadata = { title: "SapienOs Admin" };
 
@@ -18,8 +18,7 @@ export default async function Admin({ searchParams }: { searchParams: Promise<{ 
   const sp = await searchParams;
   const tab: Tab = TABS.some(([k]) => k === sp.tab) ? (sp.tab as Tab) : "users";
   const q = (sp.q ?? "").slice(0, 100);
-  const [ov, mode, everyone, live] = await Promise.all([loadOverview(), signupMode(), loadUsers(""), liveActivity()]);
-  const attention = everyone.filter((u) => u.issues.length).length;
+  const [ov, mode, attention, live] = await Promise.all([loadOverview(), signupMode(), attentionCount(), liveActivity()]);
 
   return (
     <div className="adm">
@@ -114,6 +113,7 @@ async function Users({ q }: { q: string }) {
                     {u.email ?? "(no email)"}
                     {u.admin && <span className="adm-tag">Admin</span>}
                     {u.suspendedAt && <span className="adm-tag bad">Suspended</span>}
+                    {u.mode !== "idle" && <span className="adm-tag">{u.mode === "vm" ? "On VM" : "On app"}</span>}
                   </div>
                   <div className="small muted">
                     {u.name ? `${u.name} · ` : ""}joined {agoText(u.createdAt)} · last active {agoText(u.lastSeenAt ?? u.lastSignInAt)}
@@ -158,6 +158,9 @@ async function Users({ q }: { q: string }) {
                   <dt className="cap">Profiles synced</dt>
                   <dd>{u.profilesTotal ? <OfTotal n={u.profilesSynced} of={u.profilesTotal} /> : <span className="muted">None yet</span>}</dd>
                 </div>
+                <div><dt className="cap">Profiles found</dt><dd>{u.contacts.toLocaleString()}</dd></div>
+                <div><dt className="cap">Synced today</dt><dd>{u.profilesToday.toLocaleString()}</dd></div>
+                <div><dt className="cap">Daily cap</dt><dd><UserCap id={u.id} cap={u.dailyCap} /></dd></div>
                 <div><dt className="cap">Sync devices</dt><dd>{u.devices}</dd></div>
                 <div><dt className="cap">Sessions</dt><dd>{u.sessions}</dd></div>
               </dl>
@@ -229,6 +232,7 @@ const ACTIONS: Record<string, string> = {
   "user.suspend": "suspended",
   "user.unsuspend": "unsuspended",
   "user.sign_out": "signed out everywhere",
+  "user.set_cap": "changed the daily cap for",
   "user.delete": "deleted",
 };
 

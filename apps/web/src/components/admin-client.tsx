@@ -7,6 +7,7 @@ import {
   deleteUserAction,
   removeFromAccessList,
   setSignupMode,
+  setUserCap,
   signOutUser,
   suspendUser,
   unsuspendUser,
@@ -60,6 +61,26 @@ export function LiveSync({ initial }: { initial: LiveRow[] }) {
         {col("On the VM", rows.filter((r) => r.vm), (r) => r.vmSeconds)}
       </div>
     </section>
+  );
+}
+
+// Per-user daily full-profile cap (shared by the Mac app and the VM). Admin can change it inline.
+export function UserCap({ id, cap }: { id: string; cap: number }) {
+  const [cur, setCur] = useState(cap);
+  const [pending, start] = useTransition();
+  const set = (n: number) =>
+    start(async () => {
+      const r = await setUserCap(id, n);
+      if (r?.ok) setCur(n);
+    });
+  return (
+    <span className="adm-btns" style={{ gap: 4 }}>
+      {[150, 300, 500].map((n) => (
+        <button key={n} className={`tlink${n === cur ? " blue" : ""}`} disabled={pending} aria-pressed={n === cur} onClick={() => set(n)}>
+          {n}
+        </button>
+      ))}
+    </span>
   );
 }
 

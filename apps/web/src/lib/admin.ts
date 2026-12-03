@@ -118,6 +118,9 @@ export interface AdminUser {
   // Full profiles fetched, of everyone in their network (as the app's own sync screen counts them).
   profilesSynced: number;
   profilesTotal: number;
+  profilesToday: number; // full profiles fetched today (shared Mac + VM cap)
+  dailyCap: number; // the account's daily full-profile cap (admin can change it)
+  mode: "app" | "vm" | "idle"; // where it's syncing right now: the Mac app, the VM, or nothing
   devices: number;
   sessions: number;
   suspendedAt: Date | null;
@@ -152,6 +155,13 @@ export async function loadUsers(q: string): Promise<AdminUser[]> {
               where p.user_id = u.id and p.linkedin_fetched_at is not null and c.archived_at is null and c.merged_into_id is null) as "profilesSynced",
             (select count(*)::int from contacts c where c.user_id = u.id and c.archived_at is null) as "activeContacts",
             (select count(*)::int from extension_devices e where e.user_id = u.id and e.revoked_at is null and e.expires_at > now()) as devices,
+            case when la.cap_day >= current_date - 1 then coalesce(la.profiles_fetched_today, 0) else 0 end as "profilesToday",
+            coalesce(la.daily_cap, 500)::int as "dailyCap",
+            (select case
+                when bool_or(e.kind = 'vm'  and e.last_seen_at > now() - interval '120 seconds') then 'vm'
+                when bool_or(e.kind <> 'vm' and e.last_seen_at > now() - interval '120 seconds') then 'app'
+                else 'idle' end
+               from extension_devices e where e.user_id = u.id and e.revoked_at is null) as mode,
             st.suspended_at as "suspendedAt", st.suspended_reason as "suspendedReason",
             la.connections_sync_started_at as "syncStartedAt", la.last_connections_page_at as "lastPageAt",
             case when la.cap_day >= current_date - 1 then la.connections_pages_today else 0 end as "pagesToday",
@@ -213,6 +223,21 @@ export async function liveActivity(): Promise<LiveRow[]> {
       limit 200`,
     [String(LIVE_SECONDS)],
   );
+}
+
+// A cheap count for the header stat, so switching tabs doesn't run the full loadUsers() scan every time.
+// Approximates syncIssues: signed out of LinkedIn, paused, or a stuck connections import.
+export async function attentionCount(): Promise<number> {
+  const r = await one<{ n: number }>(
+    await db(),
+    `select count(*)::int as n from linkedin_accounts la
+      where la.status = 'needs_auth'
+         or (la.paused_until is not null and la.paused_until > now())
+         or (la.connections_sync_started_at is not null
+             and coalesce(la.last_connections_page_at, la.connections_sync_started_at) < now() - interval '1 hour'
+             and (case when la.cap_day >= current_date - 1 then la.connections_pages_today else 0 end) >= 3)`,
+  );
+  return r?.n ?? 0;
 }
 
 const hoursSince = (d: Date) => Math.floor((Date.now() - d.getTime()) / 3_600_000);
