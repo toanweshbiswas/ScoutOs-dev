@@ -24,8 +24,9 @@ const OFFLINE_MINUTES = num(env.VM_OFFLINE_MINUTES, 5);
 const POLL_MS = num(env.VM_RUNNER_POLL_MS, 30_000);
 const CONCURRENCY = num(env.VM_RUNNER_CONCURRENCY, 2);
 const STATE_DIR = env.VM_RUNNER_STATE_DIR || path.join(homedir(), ".scoutos-vm");
-// Kill switch. The admin panel writes app_settings.vm_sync_enabled (runtime, no redeploy); if that row is unset,
-// fall back to the VM_SYNC_ENABLED env var. 0/unset either way = the VM syncs nobody.
+// Kill switch, ON by default. The admin panel writes app_settings.vm_sync_enabled (runtime, no redeploy); if that
+// row is unset, fall back to the VM_SYNC_ENABLED env var, which also defaults ON. Set the row (or env) to 0/false
+// to make the VM sync nobody.
 async function vmEnabled(): Promise<boolean> {
   try {
     const [row] = await sql<{ value: unknown }[]>`select value from app_settings where key = 'vm_sync_enabled'`;
@@ -35,7 +36,7 @@ async function vmEnabled(): Promise<boolean> {
   } catch {
     /* app_settings unreachable: fall through to env */
   }
-  return env.VM_SYNC_ENABLED === "1";
+  return env.VM_SYNC_ENABLED !== "0" && env.VM_SYNC_ENABLED?.toLowerCase() !== "false";
 }
 
 if (!DATABASE_URL) {

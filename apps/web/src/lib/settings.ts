@@ -21,8 +21,8 @@ const schema = z.object({
 
   // Hybrid sync: a server-side runner on the VM takes over a user's sync only while their Mac is offline.
   // The Mac (home IP) is always preferred; the VM uses the datacenter IP, so it runs slower and stands down
-  // on any LinkedIn flag. VM_SYNC_ENABLED is the kill switch (0 = VM never syncs anyone → today's behaviour).
-  VM_SYNC_ENABLED: num(0, 0, 1),
+  // on any LinkedIn flag. VM_SYNC_ENABLED is the kill switch, ON by default (0 = VM never syncs anyone).
+  VM_SYNC_ENABLED: num(1, 0, 1),
   LINKEDIN_VM_SPACING_MS: num(75_000, 20_000, 600_000), // the VM paces slower than the Mac's LINKEDIN_SPACING_MS
   VM_OFFLINE_MINUTES: num(5, 1, 240), // a Mac is "offline" (VM may take over) after this long with no contact
   VM_STANDDOWN_HOURS: num(8, 1, 168), // after a rate-limit on the VM, the VM leaves that user to the Mac this long
