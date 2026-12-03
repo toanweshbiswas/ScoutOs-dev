@@ -8,6 +8,28 @@ importers:
 
   .: {}
 
+  apps/agent-runner:
+    dependencies:
+      '@mesh/agent':
+        specifier: workspace:*
+        version: link:../../packages/agent
+      '@mesh/core':
+        specifier: workspace:*
+        version: link:../../packages/core
+      postgres:
+        specifier: ^3.4.9
+        version: 3.4.9
+    devDependencies:
+      '@types/node':
+        specifier: ^22
+        version: 22.20.5
+      esbuild:
+        specifier: ^0.25.0
+        version: 0.25.12
+      typescript:
+        specifier: ^5.9.0
+        version: 5.9.3
+
   apps/desktop:
     devDependencies:
       '@mesh/agent':

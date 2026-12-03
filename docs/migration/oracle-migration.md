@@ -73,3 +73,49 @@ Run `scripts/oracle/migrate-data.sh`:
 - **Oracle reclaims idle free VMs** and ARM capacity is often scarce — expect retries when launching.
 - **LinkedIn ToS/account risk** is unchanged by any of this.
 - Keep Supabase + Vercel running until Phase 5 is verified, so there's always a working fallback.
+
+## Hybrid always-on sync (Mac + VM)
+
+Goal: the whole list syncs ASAP, then low-volume re-check batches keep it fresh, scaling safely to 500/day by
+combining an **always-on Mac** (home IP, preferred) with a **VM failover** (datacenter IP, only while the Mac is
+offline). The server owns all pacing/caps/back-off on one per-user row, so the Mac and the VM share one daily cap
+and cannot burst — the VM is just another paired device (`kind='vm'`) pulling the same lease endpoint.
+
+### Server env (apps/web/.env.local on the VM)
+- `LINKEDIN_COOKIE_KEY` — a long random string (e.g. `openssl rand -hex 32`). Encrypts users' LinkedIn cookies at
+  rest (AES-256-GCM). The **same value** is used by the web app (to store) and the runner (to decrypt). Unset =
+  VM cookie storage is off and the feature is inert.
+- `VM_SYNC_ENABLED` — `0` (default/kill switch) or `1`. The runner syncs nobody until this is `1`.
+- Optional tuning (see `apps/web/src/lib/settings.ts`): `LINKEDIN_VM_SPACING_MS` (default 75s, slower than the
+  Mac's `LINKEDIN_SPACING_MS`), `VM_OFFLINE_MINUTES` (5), `VM_STANDDOWN_HOURS` (8), `VM_RUNNER_POLL_MS` (30s),
+  `VM_RUNNER_CONCURRENCY` (2). The daily cap default is now 500 (`LINKEDIN_DEFAULT_DAILY_CAP`, max 500).
+
+### Deploy the VM runner
+```
+cd /opt/sapienos && git pull
+pnpm install --frozen-lockfile
+pnpm --filter web db:migrate            # applies 0022_vm_sync.sql
+pnpm --filter web build && sudo systemctl restart sapienos
+pnpm --filter agent-runner build
+sudo cp scripts/oracle/scoutos-agent.service /etc/systemd/system/ && sudo systemctl daemon-reload
+sudo systemctl enable --now scoutos-agent
+```
+Flip it on by setting `VM_SYNC_ENABLED=1` in `.env.local`, then `sudo systemctl restart sapienos scoutos-agent`.
+**Instant kill-switch:** set `VM_SYNC_ENABLED=0` and `sudo systemctl restart scoutos-agent` → back to Mac-only.
+
+### How it routes ("if X → route Y")
+- **Mac online** (a non-vm device or desktop session seen within `VM_OFFLINE_MINUTES`) → the VM skips that user.
+- **Mac offline** → the VM leases for that user (slower `LINKEDIN_VM_SPACING_MS`), including the first full sync.
+- **Rate-limit on the VM** (403/429/999/Fuse) → the VM stands down for that user for `VM_STANDDOWN_HOURS`
+  (`vm_stood_down_until`) and leaves the account to the Mac; the Mac's own shared back-off is unchanged.
+- **Logged out on the VM** (401) → the account goes `needs_auth` and the stored cookie replica is wiped; the Mac
+  re-login re-uploads a fresh cookie.
+
+### Always-on Mac
+The Mac app now starts at login by default (hidden, menu bar; the user's own "Start at login" choice still wins
+after the first run), wakes-and-syncs on resume/unlock, and uploads its LinkedIn cookie (encrypted at rest) only
+when it changes, wiping it on logout. A closed laptop lid still sleeps the Mac — that's when the VM takes over.
+
+### Caveat (unchanged honesty)
+The VM egresses from the Oracle datacenter IP. The routing (prefer Mac, stand down on flags, slower pace)
+*manages* the detection risk; it does not remove it. For per-user clean IPs you'd need residential proxies (paid).

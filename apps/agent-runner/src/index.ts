@@ -1,0 +1,186 @@
+import { createDecipheriv, createHash, randomBytes } from "node:crypto";
+import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
+import path from "node:path";
+import postgres from "postgres";
+import { STORAGE_KEYS, pair, tick, type Deps, type Pairing } from "@mesh/agent";
+
+// SapienOs VM sync runner.
+// Runs the SAME sync agent as the Mac app, but server-side on the VM — ONLY for users whose Mac is offline.
+// The Mac (home IP) is always preferred; the VM uses the datacenter IP, so the server paces it slower and stands
+// it down on any LinkedIn flag. Nothing here bypasses the server's safety limits: the VM is just another paired
+// device ("kind=vm") pulling the same lease endpoint, so the Mac and the VM share one per-user daily cap.
+
+const env = process.env;
+const num = (v: string | undefined, def: number) => {
+  const n = Number(v);
+  return Number.isFinite(n) ? n : def;
+};
+
+const DATABASE_URL = env.DATABASE_URL;
+const COOKIE_KEY = env.LINKEDIN_COOKIE_KEY;
+const API_BASE = (env.VM_RUNNER_API_BASE || env.APP_BASE_URL || "http://127.0.0.1:3200").replace(/\/+$/, "");
+const OFFLINE_MINUTES = num(env.VM_OFFLINE_MINUTES, 5);
+const POLL_MS = num(env.VM_RUNNER_POLL_MS, 30_000);
+const CONCURRENCY = num(env.VM_RUNNER_CONCURRENCY, 2);
+const STATE_DIR = env.VM_RUNNER_STATE_DIR || path.join(homedir(), ".scoutos-vm");
+const enabled = () => env.VM_SYNC_ENABLED === "1"; // kill switch: 0/unset = the VM never syncs anyone
+
+if (!DATABASE_URL) {
+  console.error("[vm-runner] DATABASE_URL is required");
+  process.exit(1);
+}
+if (!COOKIE_KEY) {
+  console.error("[vm-runner] LINKEDIN_COOKIE_KEY is required");
+  process.exit(1);
+}
+
+const sql = postgres(DATABASE_URL, { max: 4, prepare: false });
+const LINKEDIN = "https://www.linkedin.com";
+const sha256hex = (s: string) => createHash("sha256").update(s).digest("hex");
+
+// Must match apps/web/src/lib/session-crypto.ts exactly: key = sha256(LINKEDIN_COOKIE_KEY); blob = iv(12)|tag(16)|ct.
+function decryptCookie(blob: Buffer): string {
+  const key = createHash("sha256").update(COOKIE_KEY!).digest();
+  const iv = blob.subarray(0, 12);
+  const tag = blob.subarray(12, 28);
+  const data = blob.subarray(28);
+  const d = createDecipheriv("aes-256-gcm", key, iv);
+  d.setAuthTag(tag);
+  return Buffer.concat([d.update(data), d.final()]).toString("utf8");
+}
+
+// Per-user persistent KV (same contract as the Mac app's FileStore) so the worker keeps its pairing, rotated
+// token and lastTick across runner restarts.
+class FileStore {
+  private data: Record<string, unknown>;
+  constructor(private file: string) {
+    try {
+      this.data = JSON.parse(readFileSync(file, "utf8"));
+    } catch {
+      this.data = {};
+    }
+  }
+  async get<T>(key: string) {
+    return this.data[key] as T | undefined;
+  }
+  async set(key: string, value: unknown) {
+    if (value === undefined) delete this.data[key];
+    else this.data[key] = value;
+    const tmp = `${this.file}.tmp`;
+    writeFileSync(tmp, JSON.stringify(this.data, null, 2), { mode: 0o600 });
+    renameSync(tmp, this.file);
+  }
+}
+
+// A dedicated 'vm' device + token for this user (revokes older vm devices first). The server treats kind='vm'
+// specially in flag-routing; the token authenticates the runner's ext-API calls as this user's device.
+async function mintVmDevice(userId: string): Promise<Pairing> {
+  const token = `mx_${randomBytes(24).toString("base64url")}`;
+  await sql`update extension_devices set revoked_at = now() where user_id = ${userId} and kind = 'vm' and revoked_at is null`;
+  const [row] = await sql<{ id: string; expires_at: Date }[]>`
+    insert into extension_devices (user_id, token_hash, label, kind, expires_at)
+    values (${userId}, ${sha256hex(token)}, 'vm-runner', 'vm', now() + interval '365 days')
+    returning id, expires_at`;
+  return { apiBase: API_BASE, token, deviceId: row.id, expiresAt: row.expires_at.toISOString() };
+}
+
+// Users the VM may sync right now: a cookie is stored, the account isn't paused/needs_auth, the VM isn't stood
+// down, and the Mac is offline (no non-vm device and no desktop web session seen within OFFLINE_MINUTES).
+async function eligibleUsers(): Promise<string[]> {
+  const mins = String(OFFLINE_MINUTES);
+  const rows = await sql<{ user_id: string }[]>`
+    select la.user_id from linkedin_accounts la
+      join linkedin_sessions s on s.user_id = la.user_id
+     where la.status <> 'needs_auth' and la.user_paused = false
+       and (la.paused_until is null or la.paused_until <= now())
+       and (la.vm_stood_down_until is null or la.vm_stood_down_until <= now())
+       and not exists (select 1 from extension_devices d
+                        where d.user_id = la.user_id and d.revoked_at is null and d.kind <> 'vm'
+                          and d.last_seen_at > now() - ((${mins} || ' minutes')::interval))
+       and not exists (select 1 from user_sessions us
+                        where us.user_id = la.user_id and us.client = 'desktop' and us.revoked_at is null
+                          and us.last_seen_at > now() - ((${mins} || ' minutes')::interval))
+     limit 1000`;
+  return rows.map((r) => r.user_id);
+}
+
+async function cookieFor(userId: string): Promise<{ liAt: string; jsessionid: string | null } | null> {
+  const [row] = await sql<{ li_at_enc: Buffer; jsessionid_enc: Buffer | null }[]>`
+    select li_at_enc, jsessionid_enc from linkedin_sessions where user_id = ${userId}`;
+  if (!row) return null;
+  try {
+    return { liAt: decryptCookie(row.li_at_enc), jsessionid: row.jsessionid_enc ? decryptCookie(row.jsessionid_enc) : null };
+  } catch (e) {
+    console.warn("[vm-runner] cookie decrypt failed for", userId.slice(0, 8), e instanceof Error ? e.message : e);
+    return null;
+  }
+}
+
+function depsFor(userId: string, cookie: { liAt: string; jsessionid: string | null }): Deps {
+  const store = new FileStore(path.join(STATE_DIR, `${userId}.json`));
+  // LinkedIn requests carry this user's cookie (no cookie jar on the server); app requests are plain fetches.
+  const fetchImpl = ((input: Parameters<typeof fetch>[0], init?: Parameters<typeof fetch>[1]) => {
+    if (String(input).startsWith(LINKEDIN)) {
+      const headers = new Headers(init?.headers);
+      headers.set("cookie", `li_at=${cookie.liAt}; JSESSIONID=${cookie.jsessionid ?? ""}`);
+      return fetch(input, { ...init, headers });
+    }
+    return fetch(input, init);
+  }) as typeof fetch;
+  return {
+    store,
+    cookie: async (name) => (name === "li_at" ? cookie.liAt : (cookie.jsessionid ?? undefined)),
+    fetch: fetchImpl,
+    now: () => Date.now(),
+    sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
+    log: (...a) => console.log(`[vm:${userId.slice(0, 8)}]`, ...a),
+  };
+}
+
+async function runUser(userId: string) {
+  const cookie = await cookieFor(userId);
+  if (!cookie) return;
+  const deps = depsFor(userId, cookie);
+  if (!(await deps.store.get(STORAGE_KEYS.pairing))) await pair(deps, await mintVmDevice(userId));
+  const out = await tick(deps);
+  if (out.state !== "ok") console.log(`[vm:${userId.slice(0, 8)}] ${out.state}`, "reason" in out ? out.reason : "");
+}
+
+async function pool<T>(items: T[], limit: number, fn: (x: T) => Promise<void>) {
+  const q = [...items];
+  const worker = async () => {
+    for (let x: T | undefined; (x = q.shift()) !== undefined; ) {
+      try {
+        await fn(x);
+      } catch (e) {
+        console.warn("[vm-runner] user failed:", e instanceof Error ? e.message : e);
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(limit, q.length) || 1 }, worker));
+}
+
+async function loop() {
+  mkdirSync(STATE_DIR, { recursive: true });
+  console.log(`[vm-runner] started. api=${API_BASE} offline>${OFFLINE_MINUTES}m poll=${POLL_MS}ms concurrency=${CONCURRENCY} enabled=${enabled()}`);
+  for (;;) {
+    try {
+      if (enabled()) {
+        const users = await eligibleUsers();
+        if (users.length) {
+          console.log(`[vm-runner] ${users.length} user(s) eligible`);
+          await pool(users, CONCURRENCY, runUser);
+        }
+      }
+    } catch (e) {
+      console.warn("[vm-runner] poll failed:", e instanceof Error ? e.message : e);
+    }
+    await new Promise((r) => setTimeout(r, POLL_MS));
+  }
+}
+
+loop().catch((e) => {
+  console.error("[vm-runner] fatal:", e);
+  process.exit(1);
+});

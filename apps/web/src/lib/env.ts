@@ -21,6 +21,9 @@ const schema = z.object({
   // with redirect URI APP_BASE_URL + /auth/callback. The secret is server-only.
   GOOGLE_CLIENT_ID: z.string().optional(),
   GOOGLE_CLIENT_SECRET: z.string().optional(),
+  // Encrypts users' LinkedIn session cookies at rest (AES-256-GCM) so the VM runner can sync while the Mac is
+  // offline. Any long random string; the 32-byte key is derived from it. Unset = VM cookie storage is off.
+  LINKEDIN_COOKIE_KEY: z.string().min(16).optional(),
   // No-password sign-in for local development on the embedded database, when Supabase isn't set up.
   DEV_AUTH: z.enum(["0", "1"]).default("0"),
   // 1 = a single-user install on this computer: a production build that still uses the embedded database

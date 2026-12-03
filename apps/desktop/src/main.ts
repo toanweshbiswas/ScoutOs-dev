@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, powerSaveBlocker, shell, Tray, type IpcMainInvokeEvent } from "electron";
+import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, powerMonitor, powerSaveBlocker, shell, Tray, type IpcMainInvokeEvent } from "electron";
 import { createHash, randomBytes } from "node:crypto";
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
@@ -435,6 +435,20 @@ async function updateTray() {
   );
 }
 
+// ───────────── always-on: start at login by default ─────────────
+// Syncing only runs while the app is running, so the app starts at login (hidden, in the menu bar) by default.
+// We apply this once; after that the user's own "Start at login" choice in the menu bar is respected and never
+// overridden. A marker file records that the default was applied.
+const loginDefaultFile = () => path.join(app.getPath("userData"), "login-default.json");
+function applyDefaultLoginItem() {
+  if (process.env.MESH_USER_DATA) return; // tests / second profile: don't touch the real login items
+  if (existsSync(loginDefaultFile())) return;
+  try {
+    app.setLoginItemSettings({ openAtLogin: true, openAsHidden: true });
+    writeFileSync(loginDefaultFile(), JSON.stringify({ appliedAt: Date.now() }), { mode: 0o600 });
+  } catch {}
+}
+
 // ───────────── lifecycle ─────────────
 
 // macOS's default menu names items after the internal app name; spell out SapienOs instead.
@@ -468,6 +482,7 @@ app.whenReady().then(() => {
   APP_URL = resolveAppUrl();
   if (pendingAuthLink) setTimeout(() => handleAuthLink(pendingAuthLink!), 0);
   agent = new Agent();
+  applyDefaultLoginItem();
   const icon = nativeImage.createFromPath(path.join(__dirname, "..", "assets", "trayTemplate.png"));
   icon.setTemplateImage(true);
   tray = new Tray(icon);
@@ -478,6 +493,11 @@ app.whenReady().then(() => {
   void updateTray();
   if (!app.getLoginItemSettings().wasOpenedAsHidden) showMain();
   agent.start();
+  // When the Mac wakes from sleep or the screen unlocks, sync right away instead of waiting for the next 60s
+  // tick (onChange refreshes the menu bar). On suspend the Mac stops anyway and the server fails over to the VM.
+  const wake = () => void agent.run();
+  powerMonitor.on("resume", wake);
+  powerMonitor.on("unlock-screen", wake);
   setTimeout(() => void checkForUpdates(), 5_000);
   setInterval(() => void checkForUpdates(), 6 * 60 * 60_000);
 });

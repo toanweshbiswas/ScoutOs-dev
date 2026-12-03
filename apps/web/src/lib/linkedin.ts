@@ -17,8 +17,9 @@ import { captureVoyager, env, mockVoyager } from "./env";
 import { HttpError } from "./http";
 import { rebuildContactProfile, rebuildContactProfiles } from "./profiles";
 import { planRechecks } from "./recheck";
+import { cookieCryptoConfigured, encryptCookie } from "./session-crypto";
 import { clampDailyCap, settings } from "./settings";
-import { dayKey, storedTimeZone } from "./time";
+import { dayKey, startOfDay, storedTimeZone } from "./time";
 
 // The server owns every safety limit (spacing, daily caps, back-off) so a buggy or modified extension
 // cannot make a user's LinkedIn account burst requests.
@@ -75,6 +76,7 @@ interface Account {
   connections_sync_requested: boolean;
   last_connections_sync_at: Date | null;
   user_paused: boolean;
+  vm_stood_down_until: Date | null;
 }
 
 // light: a re-check of someone whose full profile is recent. The agent then asks LinkedIn for the top card and
@@ -95,7 +97,9 @@ function connectionsDue(a: Account, now: number) {
 
 // Hands the extension its next piece of work, in this order: a profile the user asked for,
 // the connections sync when it's due, then background profile refreshes (imports, stale profiles).
-export async function lease(userId: string, deviceId: string): Promise<LeaseResult> {
+// isVm: the caller is the server-side VM runner (datacenter IP), not the user's Mac. The VM paces slower, skips
+// the wrong-account gate (it uses the user's own stored cookie), and respects its own stand-down window.
+export async function lease(userId: string, deviceId: string, isVm = false): Promise<LeaseResult> {
   const d = await db();
   return d.tx(async (t) => {
     await ensureLinkedInAccount(t, userId);
@@ -108,23 +112,29 @@ export async function lease(userId: string, deviceId: string): Promise<LeaseResu
       t,
       `select status, paused_until, last_lease_at, profiles_fetched_today, connections_pages_today, daily_cap,
               to_char(cap_day, 'YYYY-MM-DD') as cap_day, connections_cursor, connections_sync_started_at,
-              connections_sync_requested, last_connections_sync_at, user_paused
+              connections_sync_requested, last_connections_sync_at, user_paused, vm_stood_down_until
          from linkedin_accounts where user_id = $1 for update`,
       [userId],
     ))!;
     const now = Date.now();
     if (a.status === "needs_auth") return { work: null, waitMs: 60_000, reason: "needs_auth" };
-    if (await deviceOnWrongAccount(t, userId, deviceId)) return { work: null, waitMs: 60_000, reason: "wrong_account" };
+    // The VM uses the user's own stored cookie, so it can't be on the wrong account; only the Mac is gated here.
+    if (!isVm && (await deviceOnWrongAccount(t, userId, deviceId))) return { work: null, waitMs: 60_000, reason: "wrong_account" };
     if (a.user_paused) return { work: null, waitMs: 60_000, reason: "paused" };
     if (a.paused_until && a.paused_until.getTime() > now) {
       return { work: null, waitMs: a.paused_until.getTime() - now, reason: "paused" };
     }
-    const spacing = voyagerConfig().spacingMs;
+    // After a datacenter-IP flag, the VM stands down and leaves this user to the Mac; the Mac ignores this gate.
+    if (isVm && a.vm_stood_down_until && a.vm_stood_down_until.getTime() > now) {
+      return { work: null, waitMs: a.vm_stood_down_until.getTime() - now, reason: "paused" };
+    }
+    const spacing = isVm ? settings().LINKEDIN_VM_SPACING_MS : voyagerConfig().spacingMs;
     const since = a.last_lease_at ? now - a.last_lease_at.getTime() : Infinity;
     if (since < spacing) return { work: null, waitMs: spacing - since, reason: "spacing" };
 
     // The daily limits reset at midnight in the user's time zone.
-    const today = dayKey(await storedTimeZone(t, userId));
+    const tz = await storedTimeZone(t, userId);
+    const today = dayKey(tz);
     const profilesUsed = a.cap_day === today ? a.profiles_fetched_today : 0;
     const pagesUsed = a.cap_day === today ? a.connections_pages_today : 0;
     const cap = clampDailyCap(a.daily_cap); // never above the configured maximum, whatever is stored
@@ -188,7 +198,7 @@ export async function lease(userId: string, deviceId: string): Promise<LeaseResu
       await stamp(profilesUsed, pagesUsed + 1);
       return { work: { kind: "connections", start: a.connections_cursor }, waitMs: 0 };
     }
-    if (!profilesLeft) return { work: null, waitMs: msUntilUtcMidnight(), reason: "daily_cap" };
+    if (!profilesLeft) return { work: null, waitMs: msUntilLocalMidnight(tz), reason: "daily_cap" };
     // Queue any re-checks that have fallen due (hourly at most), then take the best job.
     await planRechecks(t, userId, cap);
     const job = await takeJob(false);
@@ -198,9 +208,11 @@ export async function lease(userId: string, deviceId: string): Promise<LeaseResu
   });
 }
 
-function msUntilUtcMidnight() {
-  const n = new Date();
-  return Date.UTC(n.getUTCFullYear(), n.getUTCMonth(), n.getUTCDate() + 1) - n.getTime();
+function msUntilLocalMidnight(tz: string) {
+  const now = Date.now();
+  // Start of tomorrow in the user's zone (startOfDay handles DST); fall back to ~1h if anything looks off.
+  const next = startOfDay(tz, new Date(now + 86_400_000)).getTime();
+  return next > now ? next - now : 3_600_000;
 }
 
 // ───────────── writing LinkedIn data ─────────────
@@ -370,10 +382,11 @@ async function mapLimit<T, R>(items: T[], limit: number, fn: (x: T) => Promise<R
 // connection edge, and is queued for a full profile refresh if they've never had one. Done in a fixed number
 // of queries for the whole page, because each query is a round trip from the server to the database; photos
 // are queued and re-hosted afterwards (rehostPendingAvatars), not inside the import.
-export async function importConnectionsPage(userId: string, deviceId: string, page: ConnectionsPage): Promise<{ created: number; done: boolean }> {
+export async function importConnectionsPage(userId: string, deviceId: string, page: ConnectionsPage, isVm = false): Promise<{ created: number; done: boolean }> {
   const startedAt = Date.now();
   const d = await db();
-  if (await deviceOnWrongAccount(d, userId, deviceId)) throw new HttpError(409, "wrong_linkedin_account");
+  // The VM uses the user's own stored cookie, so it can't be on the wrong account; only the Mac is gated here.
+  if (!isVm && (await deviceOnWrongAccount(d, userId, deviceId))) throw new HttpError(409, "wrong_linkedin_account");
   const result = await d.tx(async (t) => {
     const a = (await one<{
       connections_cursor: number;
@@ -506,20 +519,30 @@ export async function rehostPendingAvatars(userId: string, budgetMs: number): Pr
 
 // ───────────── failures ─────────────
 
-async function accountFailure(t: Db, userId: string, reason: JobFailReason) {
+// isVm: the failure happened on the VM (datacenter IP). A rate-limit then parks only the VM for this user
+// (vm_stood_down_until) and leaves the account to the Mac; a logout also wipes the stale cookie replica.
+async function accountFailure(t: Db, userId: string, reason: JobFailReason, isVm = false) {
   if (reason === "logged_out") {
     await t.query("update linkedin_accounts set status = 'needs_auth', updated_at = now() where user_id = $1", [userId]);
+    if (isVm) await t.query("delete from linkedin_sessions where user_id = $1", [userId]); // Mac re-login re-uploads it
   } else if (reason === "rate_limited") {
-    await t.query(
-      `update linkedin_accounts set status = 'rate_limited', consecutive_rate_limits = consecutive_rate_limits + 1,
-              paused_until = now() + (least($2::bigint * power(2, consecutive_rate_limits)::bigint, $3::bigint) || ' milliseconds')::interval,
-              updated_at = now() where user_id = $1`,
-      [userId, settings().RATE_LIMIT_PAUSE_MINUTES * 60_000, settings().RATE_LIMIT_MAX_PAUSE_MINUTES * 60_000],
-    );
+    if (isVm) {
+      await t.query(
+        "update linkedin_accounts set vm_stood_down_until = now() + ($2 || ' hours')::interval, updated_at = now() where user_id = $1",
+        [userId, String(settings().VM_STANDDOWN_HOURS)],
+      );
+    } else {
+      await t.query(
+        `update linkedin_accounts set status = 'rate_limited', consecutive_rate_limits = consecutive_rate_limits + 1,
+                paused_until = now() + (least($2::bigint * power(2, consecutive_rate_limits)::bigint, $3::bigint) || ' milliseconds')::interval,
+                updated_at = now() where user_id = $1`,
+        [userId, settings().RATE_LIMIT_PAUSE_MINUTES * 60_000, settings().RATE_LIMIT_MAX_PAUSE_MINUTES * 60_000],
+      );
+    }
   }
 }
 
-export async function applyFailure(userId: string, deviceId: string, jobId: string, reason: JobFailReason, detail: string) {
+export async function applyFailure(userId: string, deviceId: string, jobId: string, reason: JobFailReason, detail: string, isVm = false) {
   const d = await db();
   await d.tx(async (t) => {
     const job = await leasedJob(t, userId, deviceId, jobId);
@@ -529,9 +552,9 @@ export async function applyFailure(userId: string, deviceId: string, jobId: stri
       t.query("update refresh_jobs set status = 'failed', error = $2, finished_at = now(), updated_at = now() where id = $1", [job.id, detail]);
 
     if (reason === "logged_out" || reason === "rate_limited") {
-      // The job is fine; the session isn't. Keep it queued for later.
+      // The job is fine; the session isn't. Keep it queued so the other side (Mac/VM) can pick it up.
       await requeue();
-      await accountFailure(t, userId, reason);
+      await accountFailure(t, userId, reason, isVm);
     } else if (reason === "not_found" || job.attempts >= 3) {
       await fail();
     } else {
@@ -541,10 +564,10 @@ export async function applyFailure(userId: string, deviceId: string, jobId: stri
 }
 
 // A failed connections page keeps its cursor, so the sync resumes where it stopped.
-export async function applyConnectionsFailure(userId: string, reason: JobFailReason, detail: string) {
+export async function applyConnectionsFailure(userId: string, reason: JobFailReason, detail: string, isVm = false) {
   const d = await db();
   await d.tx(async (t) => {
-    await accountFailure(t, userId, reason);
+    await accountFailure(t, userId, reason, isVm);
     if (reason === "error" || reason === "not_found") console.warn("[connections] page failed:", detail);
   });
 }
@@ -682,4 +705,25 @@ export async function retryNow(userId: string) {
     "update linkedin_accounts set paused_until = null, status = case when status = 'rate_limited' then 'connected' else status end, updated_at = now() where user_id = $1",
     [userId],
   );
+}
+
+// ───────────── VM failover: the Mac's cookie replica ─────────────
+
+// The Mac uploads its LinkedIn cookie (encrypted at rest) so the VM runner can authenticate as the user while
+// the Mac is offline. The Mac stays the source of truth and refreshes this; it is wiped on logout. No-op unless
+// LINKEDIN_COOKIE_KEY is configured (VM cookie storage off).
+export async function storeLinkedInSession(userId: string, liAt: string, jsessionid: string | null): Promise<boolean> {
+  if (!cookieCryptoConfigured()) return false;
+  const d = await db();
+  await d.query(
+    `insert into linkedin_sessions (user_id, li_at_enc, jsessionid_enc, updated_at) values ($1, $2, $3, now())
+       on conflict (user_id) do update set li_at_enc = excluded.li_at_enc, jsessionid_enc = excluded.jsessionid_enc, updated_at = now()`,
+    [userId, encryptCookie(liAt), jsessionid ? encryptCookie(jsessionid) : null],
+  );
+  return true;
+}
+
+export async function clearLinkedInSession(userId: string) {
+  const d = await db();
+  await d.query("delete from linkedin_sessions where user_id = $1", [userId]);
 }

@@ -1,0 +1,19 @@
+[Unit]
+# SapienOs VM sync runner — runs the sync agent server-side for users whose Mac is offline.
+# Gated by VM_SYNC_ENABLED in the env file (0/unset = it syncs nobody), so it is safe to enable and flip on later.
+# Install: sudo cp scripts/oracle/scoutos-agent.service /etc/systemd/system/ && sudo systemctl daemon-reload
+#          sudo systemctl enable --now scoutos-agent
+Description=SapienOs VM sync runner (syncs users whose Mac is offline)
+After=network.target postgresql.service sapienos.service
+
+[Service]
+WorkingDirectory=/opt/sapienos/apps/agent-runner
+ExecStart=/usr/bin/env node /opt/sapienos/apps/agent-runner/dist/index.js
+EnvironmentFile=/opt/sapienos/apps/web/.env.local
+Environment=NODE_ENV=production
+Restart=always
+RestartSec=5
+User=ubuntu
+
+[Install]
+WantedBy=multi-user.target

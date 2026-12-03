@@ -1,4 +1,5 @@
 import { app, session, type Session } from "electron";
+import { createHash } from "node:crypto";
 import { readFileSync, writeFileSync, renameSync } from "node:fs";
 import path from "node:path";
 import { STORAGE_KEYS, pair, tick, type Deps, type Pairing, type TickOutcome } from "@mesh/agent";
@@ -89,11 +90,53 @@ export class Agent {
 
   // One run at a time, like the extension's service worker.
   run(): Promise<TickOutcome> {
-    this.running ??= tick(this.deps).finally(() => {
-      this.running = null;
-      this.onChange();
-    });
+    this.running ??= (async () => {
+      try {
+        return await tick(this.deps);
+      } finally {
+        void this.syncCookieToServer(); // keep the VM's cookie replica fresh (no-op when unchanged or off)
+        this.running = null;
+        this.onChange();
+      }
+    })();
     return this.running;
+  }
+
+  // The VM can only sync while this Mac is offline if it has this Mac's LinkedIn cookie. We upload it (encrypted
+  // at rest server-side) whenever it changes, and wipe it when logged out — so the VM never uses a dead session.
+  // The Mac stays the source of truth; this is only a replica for failover.
+  private async syncCookieToServer() {
+    const p = await this.store.get<Pairing>(STORAGE_KEYS.pairing);
+    if (!p?.token || !p.apiBase) return;
+    const liAt = await this.readCookie("li_at"); // raw read; don't trigger the JSESSIONID refresh here
+    const last = await this.store.get<string>("cookieUploadHash");
+    if (!liAt) {
+      if (last !== "cleared") await this.clearRemoteCookie();
+      return;
+    }
+    const jsessionid = await this.cookie("JSESSIONID");
+    const hash = createHash("sha256").update(`${liAt}|${jsessionid ?? ""}`).digest("hex");
+    if (last === hash) return; // unchanged since the last upload
+    try {
+      const r = await fetch(`${p.apiBase}/api/ext/cookie`, {
+        method: "POST",
+        headers: { "content-type": "application/json", authorization: `Bearer ${p.token}` },
+        body: JSON.stringify({ li_at: liAt, jsessionid: jsessionid ?? null }),
+      });
+      if (r.ok) await this.store.set("cookieUploadHash", hash);
+    } catch (e) {
+      console.warn("[agent] cookie upload failed:", e instanceof Error ? e.message : e);
+    }
+  }
+
+  private async clearRemoteCookie() {
+    const p = await this.store.get<Pairing>(STORAGE_KEYS.pairing);
+    if (p?.token && p.apiBase) {
+      try {
+        await fetch(`${p.apiBase}/api/ext/cookie`, { method: "DELETE", headers: { authorization: `Bearer ${p.token}` } });
+      } catch {}
+    }
+    await this.store.set("cookieUploadHash", "cleared");
   }
 
   async pair(p: Pairing) {
@@ -103,6 +146,7 @@ export class Agent {
   }
 
   async unpair() {
+    await this.clearRemoteCookie(); // while we still have the token: stop the VM from syncing this account
     await this.store.set(STORAGE_KEYS.pairing, undefined);
     this.onChange();
   }
@@ -120,6 +164,7 @@ export class Agent {
 
   async signOutOfLinkedIn() {
     await this.li.clearStorageData();
+    await this.clearRemoteCookie(); // the session is gone; the VM must stop using the stale replica
     this.onChange();
   }
 

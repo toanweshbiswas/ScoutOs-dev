@@ -11,6 +11,7 @@ apps/extension/dist
 apps/extension/dist-*
 apps/desktop/dist
 apps/desktop/release
+apps/agent-runner/dist
 .avatars-*
 .claude/
 .DS_Store

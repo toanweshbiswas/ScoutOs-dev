@@ -57,8 +57,10 @@ sudo mkdir -p "$APP_DIR" && sudo chown "$USER" "$APP_DIR"
 cd "$APP_DIR"
 pnpm install --frozen-lockfile
 # .env.local is written separately (see migrate-data.sh / the runbook). Then:
-#   pnpm --filter web db:migrate   # runs migrations WITH the local-auth-shim (creates auth schema)
+#   pnpm --filter web db:migrate      # runs migrations WITH the local-auth-shim (creates auth schema)
 #   pnpm --filter web build
+#   pnpm --filter agent-runner build  # the VM sync runner bundle (scoutos-agent.service, below)
+# For the VM runner, .env.local also needs: LINKEDIN_COOKIE_KEY (a long random string) and VM_SYNC_ENABLED=1.
 
 echo "== systemd service =="
 sudo tee /etc/systemd/system/sapienos.service >/dev/null <<UNIT
@@ -70,6 +72,25 @@ WorkingDirectory=${APP_DIR}/apps/web
 ExecStart=/usr/bin/pnpm start
 Restart=always
 Environment=NODE_ENV=production
+User=${USER}
+[Install]
+WantedBy=multi-user.target
+UNIT
+
+echo "== systemd service: VM sync runner =="
+# Runs the sync agent server-side for users whose Mac is offline. Gated by VM_SYNC_ENABLED in .env.local
+# (0/unset = it syncs nobody), so it is safe to install enabled and flip on later. Needs LINKEDIN_COOKIE_KEY.
+sudo tee /etc/systemd/system/scoutos-agent.service >/dev/null <<UNIT
+[Unit]
+Description=SapienOs VM sync runner (syncs users whose Mac is offline)
+After=network.target postgresql.service sapienos.service
+[Service]
+WorkingDirectory=${APP_DIR}/apps/agent-runner
+ExecStart=/usr/bin/env node ${APP_DIR}/apps/agent-runner/dist/index.js
+EnvironmentFile=${APP_DIR}/apps/web/.env.local
+Environment=NODE_ENV=production
+Restart=always
+RestartSec=5
 User=${USER}
 [Install]
 WantedBy=multi-user.target
@@ -88,6 +109,8 @@ sudo ln -sf /etc/nginx/sites-available/sapienos /etc/nginx/sites-enabled/sapieno
 sudo nginx -t && sudo systemctl reload nginx
 
 echo
-echo "Next: write apps/web/.env.local, run db:migrate + build, then:"
+echo "Next: write apps/web/.env.local (incl. LINKEDIN_COOKIE_KEY and VM_SYNC_ENABLED for the VM runner),"
+echo "run db:migrate + build (web and agent-runner), then:"
 echo "  sudo systemctl enable --now sapienos"
+echo "  sudo systemctl enable --now scoutos-agent   # VM sync runner (no-op until VM_SYNC_ENABLED=1)"
 echo "  sudo apt-get install -y certbot python3-certbot-nginx && sudo certbot --nginx -d ${APP_DOMAIN}"

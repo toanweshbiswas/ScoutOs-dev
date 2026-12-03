@@ -10,10 +10,10 @@ const Input = z.object({
 });
 
 export const POST = route(async (req: Request, ctx: { params: Promise<{ id: string }> }) => {
-  const { userId, deviceId } = await requireExtension(req);
+  const { userId, deviceId, kind } = await requireExtension(req);
   const { id } = await ctx.params;
   const { reason, detail } = await body(req, Input);
-  await applyFailure(userId, deviceId, id, reason, detail);
+  await applyFailure(userId, deviceId, id, reason, detail, kind === "vm");
   bustReadCache();
   return json({ ok: true });
 });
