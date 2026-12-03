@@ -1,8 +1,8 @@
 import Link from "next/link";
 import type { Metadata } from "next";
-import { AddAccessForm, RemoveAccessButton, SignupModeSwitch, UserActions } from "@/components/admin-client";
+import { AddAccessForm, LiveSync, RemoveAccessButton, SignupModeSwitch, UserActions } from "@/components/admin-client";
 import { agoText } from "@/components/ui";
-import { SOCIALS, connectedSocials, loadAccessList, loadAudit, loadOverview, loadUsers, requireAdmin, signupMode, type AuditRow } from "@/lib/admin";
+import { SOCIALS, connectedSocials, liveActivity, loadAccessList, loadAudit, loadOverview, loadUsers, requireAdmin, signupMode, type AuditRow } from "@/lib/admin";
 
 export const metadata: Metadata = { title: "SapienOs Admin" };
 
@@ -18,7 +18,7 @@ export default async function Admin({ searchParams }: { searchParams: Promise<{ 
   const sp = await searchParams;
   const tab: Tab = TABS.some(([k]) => k === sp.tab) ? (sp.tab as Tab) : "users";
   const q = (sp.q ?? "").slice(0, 100);
-  const [ov, mode, everyone] = await Promise.all([loadOverview(), signupMode(), loadUsers("")]);
+  const [ov, mode, everyone, live] = await Promise.all([loadOverview(), signupMode(), loadUsers(""), liveActivity()]);
   const attention = everyone.filter((u) => u.issues.length).length;
 
   return (
@@ -46,6 +46,8 @@ export default async function Admin({ searchParams }: { searchParams: Promise<{ 
         <Stat label="Needs attention" value={attention} sub={attention ? "sync problems, listed first under Users" : "every sync looks healthy"} />
         {ov.suspended > 0 && <Stat label="Suspended" value={ov.suspended} />}
       </section>
+
+      <LiveSync initial={live} />
 
       <nav className="adm-tabs" aria-label="Admin sections">
         {TABS.map(([k, l]) => (

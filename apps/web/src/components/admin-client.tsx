@@ -1,6 +1,7 @@
 "use client";
 
-import { useActionState, useState, useTransition } from "react";
+import { useActionState, useEffect, useState, useTransition } from "react";
+import { type LiveRow } from "@/lib/admin";
 import {
   addToAccessList,
   deleteUserAction,
@@ -11,6 +12,56 @@ import {
   unsuspendUser,
   type AdminResult,
 } from "@/app/admin/actions";
+
+// Live "who's syncing now, and where" — polls /api/admin/live every few seconds. The Mac app (home IP) is the
+// left column; the VM runner (datacenter IP) is the right. A user can briefly show in both during a handoff.
+export function LiveSync({ initial }: { initial: LiveRow[] }) {
+  const [rows, setRows] = useState<LiveRow[]>(initial);
+  useEffect(() => {
+    let gone = false;
+    const tick = async () => {
+      try {
+        const r = await fetch("/api/admin/live", { cache: "no-store" });
+        if (!r.ok) return;
+        const j = (await r.json()) as { rows: LiveRow[] };
+        if (!gone) setRows(j.rows);
+      } catch {}
+    };
+    const id = setInterval(tick, 3000);
+    return () => {
+      gone = true;
+      clearInterval(id);
+    };
+  }, []);
+  const ago = (s: number | null) => (s == null ? "" : s < 60 ? `${s}s ago` : `${Math.floor(s / 60)}m ago`);
+  const col = (title: string, list: LiveRow[], pick: (r: LiveRow) => number | null) => (
+    <div style={{ flex: "1 1 240px", minWidth: 0 }}>
+      <div className="cap">{title} · {list.length}</div>
+      {list.length ? (
+        list.map((r) => (
+          <div key={r.userId} className="small" style={{ display: "flex", justifyContent: "space-between", gap: 8, padding: "2px 0" }}>
+            <span className="adm-email" style={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{r.email ?? "(no email)"}</span>
+            <span className="muted" style={{ flex: "none" }}>{ago(pick(r))}</span>
+          </div>
+        ))
+      ) : (
+        <div className="small muted">No one right now</div>
+      )}
+    </div>
+  );
+  return (
+    <section className="set-card" style={{ margin: "0 0 16px" }}>
+      <div className="set-line" style={{ padding: "0 0 8px" }}>
+        <b>Syncing now</b>
+        <span className="small muted" style={{ flex: "none" }}>live · refreshes every 3s (devices check in every ~30–60s)</span>
+      </div>
+      <div style={{ display: "flex", gap: 24, flexWrap: "wrap" }}>
+        {col("On the app (Mac)", rows.filter((r) => r.app), (r) => r.appSeconds)}
+        {col("On the VM", rows.filter((r) => r.vm), (r) => r.vmSeconds)}
+      </div>
+    </section>
+  );
+}
 
 // One row's actions. Destructive ones open a small confirmation panel instead of a browser confirm().
 export function UserActions({ id, email, suspended, admin }: { id: string; email: string; suspended: boolean; admin: boolean }) {

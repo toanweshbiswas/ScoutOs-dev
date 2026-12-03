@@ -183,6 +183,38 @@ export async function loadUsers(q: string): Promise<AdminUser[]> {
   return users.sort((a, b) => rank(a) - rank(b));
 }
 
+// Who is syncing right now and where: the Mac app (home IP) or the VM (datacenter IP). Every ext-API call bumps
+// extension_devices.last_seen_at; a device counts as "live" if it checked in within LIVE_SECONDS. A user can show
+// under both briefly during a handoff. The Mac app checks in ~every 60s and the VM ~every 30s, so this is as live
+// as the check-ins themselves.
+const LIVE_SECONDS = 120;
+export interface LiveRow {
+  userId: string;
+  email: string | null;
+  name: string | null;
+  app: boolean;
+  vm: boolean;
+  appSeconds: number | null;
+  vmSeconds: number | null;
+}
+export async function liveActivity(): Promise<LiveRow[]> {
+  return (await db()).query<LiveRow>(
+    `select u.id as "userId", u.email,
+            coalesce(u.raw_user_meta_data->>'full_name', u.raw_user_meta_data->>'name') as name,
+            coalesce(bool_or(e.kind <> 'vm'), false) as app,
+            coalesce(bool_or(e.kind = 'vm'), false) as vm,
+            extract(epoch from (now() - max(e.last_seen_at) filter (where e.kind <> 'vm')))::int as "appSeconds",
+            extract(epoch from (now() - max(e.last_seen_at) filter (where e.kind = 'vm')))::int as "vmSeconds"
+       from auth.users u
+       join extension_devices e on e.user_id = u.id and e.revoked_at is null
+            and e.last_seen_at > now() - ($1 || ' seconds')::interval
+      group by u.id, u.email, u.raw_user_meta_data
+      order by max(e.last_seen_at) desc
+      limit 200`,
+    [String(LIVE_SECONDS)],
+  );
+}
+
 const hoursSince = (d: Date) => Math.floor((Date.now() - d.getTime()) / 3_600_000);
 
 // What's wrong with a user's sync, from their LinkedIn account and devices.
