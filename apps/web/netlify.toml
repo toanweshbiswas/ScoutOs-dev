@@ -3,6 +3,6 @@
 # Google/Supabase sign-in settings keep working unchanged.
 [[redirects]]
   from = "/*"
-  to = "https://sapien-os-ai.vercel.app/:splat"
+  to = "http://130.210.92.210/:splat"
   status = 200
   force = true
