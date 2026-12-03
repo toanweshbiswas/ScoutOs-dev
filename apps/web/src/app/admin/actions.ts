@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { audit, deleteUser, requireAdmin, signOutEverywhere, signupMode, userById, isAdminEmail } from "@/lib/admin";
 import { db } from "@/lib/db";
-import { setDailyCap } from "@/lib/linkedin";
+import { retryNow, setDailyCap, setUserPaused } from "@/lib/linkedin";
 
 // Every action re-checks that the caller is an admin (server actions are reachable by anyone who has the id)
 // and writes to the activity log.
@@ -43,6 +43,41 @@ export async function setUserCap(id: string, cap: number): Promise<AdminResult> 
   await audit(d, admin, "user.set_cap", u.email ?? null, { cap: n });
   revalidatePath("/admin");
   return { ok: `Daily cap set to ${n}.` };
+}
+
+// Global VM kill switch (runtime, no redeploy): the VM runner reads this from app_settings each poll.
+export async function setVmSync(on: boolean): Promise<AdminResult> {
+  const admin = await requireAdmin();
+  const d = await db();
+  await d.query(
+    "insert into app_settings (key, value, updated_at) values ('vm_sync_enabled', $1::jsonb, now()) on conflict (key) do update set value = excluded.value, updated_at = now()",
+    [JSON.stringify(on)],
+  );
+  await audit(d, admin, on ? "vm.on" : "vm.off", null);
+  revalidatePath("/admin");
+  return { ok: on ? "VM sync enabled." : "VM sync disabled — Mac-only." };
+}
+
+export async function pauseUser(id: string, on: boolean): Promise<AdminResult> {
+  const admin = await requireAdmin();
+  const d = await db();
+  const u = await userById(d, id);
+  if (!u) return { error: "User not found." };
+  await setUserPaused(id, on);
+  await audit(d, admin, on ? "user.pause" : "user.resume", u.email ?? null);
+  revalidatePath("/admin");
+  return { ok: on ? "Sync paused." : "Sync resumed." };
+}
+
+export async function retryUser(id: string): Promise<AdminResult> {
+  const admin = await requireAdmin();
+  const d = await db();
+  const u = await userById(d, id);
+  if (!u) return { error: "User not found." };
+  await retryNow(id);
+  await audit(d, admin, "user.retry", u.email ?? null);
+  revalidatePath("/admin");
+  return { ok: "Pause lifted — syncing again." };
 }
 
 export async function removeFromAccessList(email: string) {

@@ -24,7 +24,19 @@ const OFFLINE_MINUTES = num(env.VM_OFFLINE_MINUTES, 5);
 const POLL_MS = num(env.VM_RUNNER_POLL_MS, 30_000);
 const CONCURRENCY = num(env.VM_RUNNER_CONCURRENCY, 2);
 const STATE_DIR = env.VM_RUNNER_STATE_DIR || path.join(homedir(), ".scoutos-vm");
-const enabled = () => env.VM_SYNC_ENABLED === "1"; // kill switch: 0/unset = the VM never syncs anyone
+// Kill switch. The admin panel writes app_settings.vm_sync_enabled (runtime, no redeploy); if that row is unset,
+// fall back to the VM_SYNC_ENABLED env var. 0/unset either way = the VM syncs nobody.
+async function vmEnabled(): Promise<boolean> {
+  try {
+    const [row] = await sql<{ value: unknown }[]>`select value from app_settings where key = 'vm_sync_enabled'`;
+    if (row && row.value !== null && row.value !== undefined) {
+      return row.value === true || row.value === "true" || row.value === 1 || row.value === "1";
+    }
+  } catch {
+    /* app_settings unreachable: fall through to env */
+  }
+  return env.VM_SYNC_ENABLED === "1";
+}
 
 if (!DATABASE_URL) {
   console.error("[vm-runner] DATABASE_URL is required");
@@ -163,10 +175,10 @@ async function pool<T>(items: T[], limit: number, fn: (x: T) => Promise<void>) {
 
 async function loop() {
   mkdirSync(STATE_DIR, { recursive: true });
-  console.log(`[vm-runner] started. api=${API_BASE} offline>${OFFLINE_MINUTES}m poll=${POLL_MS}ms concurrency=${CONCURRENCY} enabled=${enabled()}`);
+  console.log(`[vm-runner] started. api=${API_BASE} offline>${OFFLINE_MINUTES}m poll=${POLL_MS}ms concurrency=${CONCURRENCY} (enable via app_settings or VM_SYNC_ENABLED)`);
   for (;;) {
     try {
-      if (enabled()) {
+      if (await vmEnabled()) {
         const users = await eligibleUsers();
         if (users.length) {
           console.log(`[vm-runner] ${users.length} user(s) eligible`);

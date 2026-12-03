@@ -6,6 +6,9 @@ import { AVATAR_BUCKET } from "./avatars";
 import { db, one, type Db } from "./db";
 import { env } from "./env";
 import { bustReadCache } from "./memo";
+import { powerSyncConfigured } from "./powersync";
+import { cookieCryptoConfigured } from "./session-crypto";
+import { settings } from "./settings";
 
 // The admin panel (/admin): users, sign-up access and an activity log. Admins are the signed-in accounts whose
 // email is in ADMIN_EMAILS; to everyone else /admin doesn't exist (404).
@@ -238,6 +241,94 @@ export async function attentionCount(): Promise<number> {
              and (case when la.cap_day >= current_date - 1 then la.connections_pages_today else 0 end) >= 3)`,
   );
   return r?.n ?? 0;
+}
+
+// ───────────── sync & safety ─────────────
+
+// The runtime VM kill switch, stored in app_settings so admins can flip it without a redeploy. null = not set
+// (the VM runner then falls back to its VM_SYNC_ENABLED env var).
+export async function vmSyncEnabled(d?: Db): Promise<boolean | null> {
+  const row = await one<{ value: unknown }>(d ?? (await db()), "select value from app_settings where key = 'vm_sync_enabled'");
+  if (!row || row.value === null || row.value === undefined) return null;
+  return row.value === true || row.value === "true" || row.value === 1 || row.value === "1";
+}
+
+export interface SyncRow {
+  userId: string;
+  email: string | null;
+  dailyCap: number;
+  profilesToday: number;
+  status: string | null;
+  userPaused: boolean;
+  pausedUntil: Date | null;
+  rateLimits: number;
+  vmStoodDownUntil: Date | null;
+  lastLeaseAt: Date | null;
+  appSeenAt: Date | null;
+  vmSeenAt: Date | null;
+  cookieAt: Date | null;
+  mode: "app" | "vm" | "idle";
+}
+
+export async function loadSync(): Promise<SyncRow[]> {
+  const rows = await (await db()).query<Omit<SyncRow, "mode">>(
+    `select u.id as "userId", u.email,
+            coalesce(la.daily_cap, 500)::int as "dailyCap",
+            case when la.cap_day >= current_date - 1 then coalesce(la.profiles_fetched_today, 0) else 0 end as "profilesToday",
+            la.status, coalesce(la.user_paused, false) as "userPaused", la.paused_until as "pausedUntil",
+            coalesce(la.consecutive_rate_limits, 0)::int as "rateLimits", la.vm_stood_down_until as "vmStoodDownUntil",
+            la.last_lease_at as "lastLeaseAt",
+            (select max(e.last_seen_at) from extension_devices e where e.user_id = u.id and e.revoked_at is null and e.kind <> 'vm') as "appSeenAt",
+            (select max(e.last_seen_at) from extension_devices e where e.user_id = u.id and e.revoked_at is null and e.kind = 'vm') as "vmSeenAt",
+            (select ls.updated_at from linkedin_sessions ls where ls.user_id = u.id) as "cookieAt"
+       from auth.users u join linkedin_accounts la on la.user_id = u.id
+      order by (la.status = 'needs_auth') desc, (la.paused_until > now()) desc nulls last, la.last_lease_at desc nulls last
+      limit 500`,
+  );
+  const live = (d: Date | null) => d != null && Date.now() - new Date(d).getTime() < 120_000;
+  return rows.map((r) => ({ ...r, mode: live(r.vmSeenAt) ? "vm" : live(r.appSeenAt) ? "app" : "idle" }));
+}
+
+export interface SystemHealth {
+  dbOk: boolean;
+  powerSync: boolean;
+  cookieCrypto: boolean;
+  vmSyncOn: boolean;
+  vmSyncSource: "admin" | "env";
+  vmMaxSpacingS: number;
+  defaultCap: number;
+  maxCap: number;
+  cookiesStored: number;
+  vmDevices: number;
+  vmLastSeenAt: Date | null;
+  appLastSeenAt: Date | null;
+}
+
+export async function loadSystem(): Promise<SystemHealth> {
+  const d = await db();
+  const r = (await one<{ cookies: number; vmDevices: number; vmSeen: Date | null; appSeen: Date | null }>(
+    d,
+    `select (select count(*)::int from linkedin_sessions) as cookies,
+            (select count(*)::int from extension_devices where kind = 'vm' and revoked_at is null) as "vmDevices",
+            (select max(last_seen_at) from extension_devices where kind = 'vm' and revoked_at is null) as "vmSeen",
+            (select max(last_seen_at) from extension_devices where kind <> 'vm' and revoked_at is null) as "appSeen"`,
+  ))!;
+  const flag = await vmSyncEnabled(d);
+  const s = settings();
+  return {
+    dbOk: true,
+    powerSync: powerSyncConfigured(),
+    cookieCrypto: cookieCryptoConfigured(),
+    vmSyncOn: flag ?? s.VM_SYNC_ENABLED === 1,
+    vmSyncSource: flag === null ? "env" : "admin",
+    vmMaxSpacingS: Math.round(s.LINKEDIN_VM_SPACING_MS / 1000),
+    defaultCap: s.LINKEDIN_DEFAULT_DAILY_CAP,
+    maxCap: s.LINKEDIN_MAX_DAILY_CAP,
+    cookiesStored: r.cookies,
+    vmDevices: r.vmDevices,
+    vmLastSeenAt: r.vmSeen,
+    appLastSeenAt: r.appSeen,
+  };
 }
 
 const hoursSince = (d: Date) => Math.floor((Date.now() - d.getTime()) / 3_600_000);

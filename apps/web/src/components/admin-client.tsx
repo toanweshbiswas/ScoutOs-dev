@@ -6,8 +6,11 @@ import {
   addToAccessList,
   deleteUserAction,
   removeFromAccessList,
+  pauseUser,
+  retryUser,
   setSignupMode,
   setUserCap,
+  setVmSync,
   signOutUser,
   suspendUser,
   unsuspendUser,
@@ -61,6 +64,43 @@ export function LiveSync({ initial }: { initial: LiveRow[] }) {
         {col("On the VM", rows.filter((r) => r.vm), (r) => r.vmSeconds)}
       </div>
     </section>
+  );
+}
+
+// Global VM failover kill switch (runtime, no redeploy).
+export function VmSwitch({ on }: { on: boolean }) {
+  const [cur, setCur] = useState(on);
+  const [pending, start] = useTransition();
+  const toggle = () =>
+    start(async () => {
+      const r = await setVmSync(!cur);
+      if (r?.ok) setCur(!cur);
+    });
+  return (
+    <button className={`btn sm${cur ? "" : " ghost"}`} disabled={pending} onClick={toggle} aria-pressed={cur}>
+      {pending ? "…" : cur ? "VM sync: ON" : "VM sync: OFF"}
+    </button>
+  );
+}
+
+// Per-user sync controls for the Sync & Safety tab: pause/resume, and lift a rate-limit pause now.
+export function SyncRowControls({ id, paused }: { id: string; paused: boolean }) {
+  const [isPaused, setIsPaused] = useState(paused);
+  const [pending, start] = useTransition();
+  const act = (fn: () => Promise<AdminResult>, after?: () => void) =>
+    start(async () => {
+      const r = await fn();
+      if (r?.ok) after?.();
+    });
+  return (
+    <span className="adm-btns" style={{ gap: 4 }}>
+      {isPaused ? (
+        <button className="btn ghost sm" disabled={pending} onClick={() => act(() => pauseUser(id, false), () => setIsPaused(false))}>Resume</button>
+      ) : (
+        <button className="btn ghost sm" disabled={pending} onClick={() => act(() => pauseUser(id, true), () => setIsPaused(true))}>Pause</button>
+      )}
+      <button className="btn ghost sm" disabled={pending} onClick={() => act(() => retryUser(id))} title="Lift a LinkedIn rate-limit pause now">Retry now</button>
+    </span>
   );
 }
 
