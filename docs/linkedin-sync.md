@@ -42,6 +42,9 @@ promotion, headline change, left a role, between roles.
 - **Light re-checks:** a scheduled re-check fetches 2 requests (top card + experience), not 3. Education isn't a
   signal and rarely changes, so it is fetched once at import and re-checked only about yearly (`RECHECK_FULL_DAYS`),
   or sooner if it never captured.
+- **Flexers skip education entirely:** when the headline already names an elite institute (`detectInstitutes`),
+  the education section is never fetched — so those contacts cost **2 requests even on the first fetch**. The
+  server treats that skipped section as intentional, not an incomplete profile.
 - **Throttling:** a 429, 403, 999 or LinkedIn's "Fuse limit" error pauses the queue and never overwrites stored data.
 - **Logged out:** a 401 or a redirect to the login page stops work until the user signs in again.
 - **Cookies:** they stay on the device. Only the `JSESSIONID` value is sent, and only to LinkedIn, as the

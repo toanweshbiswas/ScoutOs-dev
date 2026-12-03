@@ -2,6 +2,7 @@ import {
   DEFAULT_VOYAGER,
   SOURCE_PRIORITY,
   diffField,
+  hasEliteInstitute,
   linkedInFields,
   type ConnectionsPage,
   type FieldName,
@@ -150,21 +151,22 @@ export async function lease(userId: string, deviceId: string): Promise<LeaseResu
         [userId, deviceId, String(LEASE_MS), userOnly],
       );
       if (!j) return null;
-      // A scheduled re-check is light when every section was fetched recently enough: the last full fetch is
-      // read from when education (only ever written by a full fetch) was last stored.
-      const light =
-        j.reason === "stale" &&
-        Boolean(
-          await one(
-            t,
-            `select 1 from contact_profiles p
-              where p.contact_id = $1 and p.linkedin_fetched_at is not null and not coalesce(p.linkedin_partial, false)
-                and exists (select 1 from lookup_enrichment e
-                             where e.lookup_id = $2 and e.field_name = 'education' and e.source = 'linkedin_ext'
-                               and e.composite_key = '' and e.fetched_at > now() - ($3 || ' days')::interval)`,
-            [j.contact_id, j.lookup_id, String(settings().RECHECK_FULL_DAYS)],
-          ),
-        );
+      // A fetch is light (top card + experience only, no education) when we don't need the education section:
+      //  - the headline already names an elite institute (a "flexer"), so education adds nothing we want, OR
+      //  - education was fetched recently (within RECHECK_FULL_DAYS) on a complete profile.
+      // This applies to scheduled re-checks ('stale') and first imports ('import'); a user-requested refresh
+      // ('user') always fetches in full. Flexers therefore cost 2 requests even on their first fetch.
+      const info = await one<{ headline: string | null; edu_recent: boolean }>(
+        t,
+        `select p.headline,
+                (p.linkedin_fetched_at is not null and not coalesce(p.linkedin_partial, false)
+                 and exists (select 1 from lookup_enrichment e
+                              where e.lookup_id = $2 and e.field_name = 'education' and e.source = 'linkedin_ext'
+                                and e.composite_key = '' and e.fetched_at > now() - ($3 || ' days')::interval)) as edu_recent
+           from contact_profiles p where p.contact_id = $1`,
+        [j.contact_id, j.lookup_id, String(settings().RECHECK_FULL_DAYS)],
+      );
+      const light = (j.reason === "stale" || j.reason === "import") && (hasEliteInstitute(info?.headline) || Boolean(info?.edu_recent));
       return { id: j.id, slug: j.slug, ...(light ? { light: true } : {}) };
     };
 
@@ -324,11 +326,21 @@ export async function applyProfileResult(userId: string, deviceId: string, jobId
       [job.contact_id],
     );
     const wasPartial = before?.linkedin_partial;
-    // A light re-check skips About and education on purpose, so only experience can leave it incomplete.
-    // Accepted only for a scheduled re-check of a profile already held in full; anything else is judged as a
-    // full fetch, so a first fetch can never be recorded as complete without those sections.
-    const light = profile.light === true && job.reason === "stale" && before?.fetched === true && !wasPartial;
-    const partial = light ? profile.partial_sections.experience : Object.values(profile.partial_sections).some(Boolean);
+    // Education is skipped on purpose when the headline flexes an institute, or when a fresh copy is already
+    // stored. The server decides this (not the client's `light` flag) so a profile isn't marked incomplete —
+    // and re-queued forever — just because education wasn't fetched. Experience missing is always incomplete.
+    const eduRecent = Boolean(
+      await one(
+        t,
+        `select 1 from lookup_enrichment e
+          where e.lookup_id = $1 and e.field_name = 'education' and e.source = 'linkedin_ext' and e.composite_key = ''
+            and e.fetched_at > now() - ($2 || ' days')::interval`,
+        [job.lookup_id, String(settings().RECHECK_FULL_DAYS)],
+      ),
+    );
+    const eduIntentionallySkipped = hasEliteInstitute(profile.headline) || eduRecent;
+    const eduMissing = profile.partial_sections.education !== false; // skipped, failed, or absent
+    const partial = Boolean(profile.partial_sections.experience) || (eduMissing && !eduIntentionallySkipped);
     await rebuildContactProfile(t, userId, job.contact_id, { linkedinFetched: true, linkedinPartial: partial });
     await t.query("update refresh_jobs set status = 'done', error = null, finished_at = now(), updated_at = now() where id = $1", [job.id]);
     // A section that failed gets one more try later; twice in a row and it waits for the stale refresh.
