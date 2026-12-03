@@ -10,6 +10,7 @@
     "db:migrate": "node --env-file=.env.local scripts/db-migrate.mjs",
     "db:copy-local": "node --env-file=.env.local scripts/copy-local-data.mjs",
     "avatars:upload": "node --env-file=.env.local scripts/upload-avatars.mjs",
+    "avatars:download": "node --env-file=.env.local scripts/download-avatars.mjs",
     "powersync:schema": "node --env-file=.env.local scripts/gen-powersync-schema.mjs",
     "assets:powersync": "powersync-web copy-assets -o public"
   },

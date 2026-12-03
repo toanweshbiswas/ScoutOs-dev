@@ -35,7 +35,7 @@ echo "== 5. load the public data into Oracle =="
 psql "$ORACLE_DB_URL" -c "set session_replication_role = replica" -f "$DUMP_DIR/public-data.sql" -c "set session_replication_role = default"
 
 echo "== 6. avatars: pull from Supabase Storage to local disk =="
-echo "   run on the VM:  DATABASE_URL=\"$ORACLE_DB_URL\" pnpm --filter web avatars:download   # (add this script if not present)"
+SUPABASE_URL="${SUPABASE_URL:?set SUPABASE_URL for avatar download}" SUPABASE_SECRET_KEY="${SUPABASE_SECRET_KEY:?set SUPABASE_SECRET_KEY}" DATABASE_URL="$ORACLE_DB_URL" pnpm --filter web avatars:download
 
 echo
 echo "Done. Verify row counts match:"
