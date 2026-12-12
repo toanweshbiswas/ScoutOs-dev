@@ -64,6 +64,15 @@ export class Agent {
     return (await this.li.cookies.get({ url: LINKEDIN, name }))[0]?.value;
   }
 
+  // The whole cookie set a browser would send to www.linkedin.com — li_at, JSESSIONID, and the device cookies
+  // (bcookie, bscookie, lidc, …) that mark this as a known browser. The VM replays these so its requests look
+  // like the same device instead of an unrecognized client.
+  private async readJar(): Promise<Record<string, string>> {
+    const jar: Record<string, string> = {};
+    for (const c of await this.li.cookies.get({ url: LINKEDIN })) if (c.value) jar[c.name] = c.value;
+    return jar;
+  }
+
   // LinkedIn's JSESSIONID (its anti-forgery token) is a session-only cookie, so it's gone after the app
   // restarts while the login cookie (li_at) survives. Without it every request fails LinkedIn's CSRF check.
   // Loading the feed once, like a browser does on start-up, makes LinkedIn issue a new one.
@@ -114,14 +123,17 @@ export class Agent {
       if (last !== "cleared") await this.clearRemoteCookie();
       return;
     }
-    const jsessionid = await this.cookie("JSESSIONID");
-    const hash = createHash("sha256").update(`${liAt}|${jsessionid ?? ""}`).digest("hex");
+    const jsessionid = await this.cookie("JSESSIONID"); // refreshes JSESSIONID if the app just restarted
+    const jar = await this.readJar(); // read after the refresh so the fresh JSESSIONID is in the jar
+    // "v2|" forces a one-time re-upload on upgrade (so existing installs ship the jar even if li_at is unchanged);
+    // bcookie is the stable device id, so a device change re-uploads while noisy cookies (lidc, …) don't.
+    const hash = createHash("sha256").update(`v2|${liAt}|${jsessionid ?? ""}|${jar.bcookie ?? ""}`).digest("hex");
     if (last === hash) return; // unchanged since the last upload
     try {
       const r = await fetch(`${p.apiBase}/api/ext/cookie`, {
         method: "POST",
         headers: { "content-type": "application/json", authorization: `Bearer ${p.token}` },
-        body: JSON.stringify({ li_at: liAt, jsessionid: jsessionid ?? null }),
+        body: JSON.stringify({ li_at: liAt, jsessionid: jsessionid ?? null, jar }),
       });
       if (r.ok) await this.store.set("cookieUploadHash", hash);
     } catch (e) {

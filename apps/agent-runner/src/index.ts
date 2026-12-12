@@ -50,6 +50,10 @@ if (!COOKIE_KEY) {
 
 const sql = postgres(DATABASE_URL, { max: 4, prepare: false });
 const LINKEDIN = "https://www.linkedin.com";
+// The account normally signs in from a Mac; present the same so the device looks consistent with its history.
+// (The Mac app sends Chrome/<electron chrome> via the Electron session; plain Node has none, so this is fixed.)
+const CHROME_UA =
+  "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 const sha256hex = (s: string) => createHash("sha256").update(s).digest("hex");
 
 // Must match apps/web/src/lib/session-crypto.ts exactly: key = sha256(LINKEDIN_COOKIE_KEY); blob = iv(12)|tag(16)|ct.
@@ -118,25 +122,48 @@ async function eligibleUsers(): Promise<string[]> {
   return rows.map((r) => r.user_id);
 }
 
-async function cookieFor(userId: string): Promise<{ liAt: string; jsessionid: string | null } | null> {
-  const [row] = await sql<{ li_at_enc: Buffer; jsessionid_enc: Buffer | null }[]>`
-    select li_at_enc, jsessionid_enc from linkedin_sessions where user_id = ${userId}`;
+type Cookie = { liAt: string; jsessionid: string | null; jar: Record<string, string> | null };
+
+async function cookieFor(userId: string): Promise<Cookie | null> {
+  const [row] = await sql<{ li_at_enc: Buffer; jsessionid_enc: Buffer | null; jar_enc: Buffer | null }[]>`
+    select li_at_enc, jsessionid_enc, jar_enc from linkedin_sessions where user_id = ${userId}`;
   if (!row) return null;
   try {
-    return { liAt: decryptCookie(row.li_at_enc), jsessionid: row.jsessionid_enc ? decryptCookie(row.jsessionid_enc) : null };
+    let jar: Record<string, string> | null = null;
+    if (row.jar_enc) {
+      const parsed = JSON.parse(decryptCookie(row.jar_enc));
+      if (parsed && typeof parsed === "object") jar = parsed as Record<string, string>;
+    }
+    return { liAt: decryptCookie(row.li_at_enc), jsessionid: row.jsessionid_enc ? decryptCookie(row.jsessionid_enc) : null, jar };
   } catch (e) {
     console.warn("[vm-runner] cookie decrypt failed for", userId.slice(0, 8), e instanceof Error ? e.message : e);
     return null;
   }
 }
 
-function depsFor(userId: string, cookie: { liAt: string; jsessionid: string | null }): Deps {
+// The cookie header the VM sends to LinkedIn. Prefer the Mac's full jar (all device cookies) when it was uploaded;
+// otherwise fall back to just li_at + JSESSIONID (older Mac app). Guarantee li_at/JSESSIONID are present and current.
+function cookieHeader(cookie: Cookie): string {
+  const jar: Record<string, string> = { ...(cookie.jar ?? {}) };
+  jar.li_at = cookie.liAt;
+  if (cookie.jsessionid) jar.JSESSIONID = cookie.jsessionid;
+  else delete jar.JSESSIONID;
+  return Object.entries(jar)
+    .map(([k, v]) => `${k}=${v}`)
+    .join("; ");
+}
+
+function depsFor(userId: string, cookie: Cookie): Deps {
   const store = new FileStore(path.join(STATE_DIR, `${userId}.json`));
-  // LinkedIn requests carry this user's cookie (no cookie jar on the server); app requests are plain fetches.
+  const cookieStr = cookieHeader(cookie);
+  // LinkedIn requests carry this user's full cookie jar + a browser UA so the VM presents the same known device;
+  // app requests are plain fetches. VOYAGER_HEADERS and csrf-token are set by the shared worker and preserved here.
   const fetchImpl = ((input: Parameters<typeof fetch>[0], init?: Parameters<typeof fetch>[1]) => {
     if (String(input).startsWith(LINKEDIN)) {
       const headers = new Headers(init?.headers);
-      headers.set("cookie", `li_at=${cookie.liAt}; JSESSIONID=${cookie.jsessionid ?? ""}`);
+      headers.set("cookie", cookieStr);
+      if (!headers.has("user-agent")) headers.set("user-agent", CHROME_UA);
+      if (!headers.has("accept-language")) headers.set("accept-language", "en-US,en;q=0.9");
       return fetch(input, { ...init, headers });
     }
     return fetch(input, init);

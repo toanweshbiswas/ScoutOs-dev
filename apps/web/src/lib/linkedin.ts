@@ -712,13 +712,22 @@ export async function retryNow(userId: string) {
 // The Mac uploads its LinkedIn cookie (encrypted at rest) so the VM runner can authenticate as the user while
 // the Mac is offline. The Mac stays the source of truth and refreshes this; it is wiped on logout. No-op unless
 // LINKEDIN_COOKIE_KEY is configured (VM cookie storage off).
-export async function storeLinkedInSession(userId: string, liAt: string, jsessionid: string | null): Promise<boolean> {
+// `jar` is the full LinkedIn cookie set as a JSON string ({name: value}); the VM sends it verbatim so its requests
+// carry the same device cookies the Mac's browser does. li_at/jsessionid are still stored on their own for the
+// admin view and for older Mac apps that don't send a jar; the VM prefers the jar when present.
+export async function storeLinkedInSession(
+  userId: string,
+  liAt: string,
+  jsessionid: string | null,
+  jar: string | null = null,
+): Promise<boolean> {
   if (!cookieCryptoConfigured()) return false;
   const d = await db();
   await d.query(
-    `insert into linkedin_sessions (user_id, li_at_enc, jsessionid_enc, updated_at) values ($1, $2, $3, now())
-       on conflict (user_id) do update set li_at_enc = excluded.li_at_enc, jsessionid_enc = excluded.jsessionid_enc, updated_at = now()`,
-    [userId, encryptCookie(liAt), jsessionid ? encryptCookie(jsessionid) : null],
+    `insert into linkedin_sessions (user_id, li_at_enc, jsessionid_enc, jar_enc, updated_at) values ($1, $2, $3, $4, now())
+       on conflict (user_id) do update set li_at_enc = excluded.li_at_enc, jsessionid_enc = excluded.jsessionid_enc,
+         jar_enc = excluded.jar_enc, updated_at = now()`,
+    [userId, encryptCookie(liAt), jsessionid ? encryptCookie(jsessionid) : null, jar ? encryptCookie(jar) : null],
   );
   return true;
 }

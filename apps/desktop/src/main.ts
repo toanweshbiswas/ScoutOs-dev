@@ -133,14 +133,17 @@ app.on("open-url", (e, url) => {
   e.preventDefault();
   handleAuthLink(url);
 });
-app.on("second-instance", () => void app.whenReady().then(showMain));
+app.on("second-instance", () => void app.whenReady().then(() => showMain()));
 
 // ───────────── windows ─────────────
 
-function showMain() {
+function showMain(opts: { inactive?: boolean } = {}) {
   if (mainWindow) {
-    mainWindow.show();
-    mainWindow.focus();
+    if (opts.inactive) mainWindow.showInactive();
+    else {
+      mainWindow.show();
+      mainWindow.focus();
+    }
     return;
   }
   mainWindow = new BrowserWindow({
@@ -150,6 +153,7 @@ function showMain() {
     minHeight: 520,
     title: APP_NAME,
     backgroundColor: "#111215",
+    show: false, // shown explicitly below, so auto-start at login can show it without stealing focus
     webPreferences: { preload: path.join(__dirname, "preload.js"), contextIsolation: true, sandbox: true },
   });
   // The title bar always says SapienOs, not whatever the loaded page's <title> is (an old page, the
@@ -186,6 +190,14 @@ function showMain() {
       mainWindow?.hide();
     }
   });
+  // Show the window now (it was created hidden). Auto-start at login shows it inactive so it doesn't steal focus
+  // from what the user is doing; a normal open focuses it. Either way the window is visible, so the app never
+  // looks like it silently failed to start.
+  if (opts.inactive) mainWindow.showInactive();
+  else {
+    mainWindow.show();
+    mainWindow.focus();
+  }
   mainWindow.on("closed", () => (mainWindow = null));
 }
 
@@ -229,6 +241,7 @@ Reconnecting to ${APP_URL} …</div></body>`;
 
 function watchForBlankOrOffline(win: BrowserWindow) {
   let retry: NodeJS.Timeout | null = null;
+  let retryDelay = 2000; // reconnect quickly on the first failure, backing off to a cap so a long outage isn't hammered
   let blankReloads = 0;
   let blankWindowStart = Date.now();
   const wc = win.webContents;
@@ -236,8 +249,9 @@ function watchForBlankOrOffline(win: BrowserWindow) {
     if (retry) return;
     retry = setTimeout(() => {
       retry = null;
+      retryDelay = Math.min(retryDelay * 2, 8000);
       if (!win.isDestroyed()) void win.loadURL(APP_URL);
-    }, 4000);
+    }, retryDelay);
   };
   wc.on("did-fail-load", (_e, code, _desc, url, isMainFrame) => {
     // -3 is a navigation the app itself aborted (e.g. a redirect); not an outage.
@@ -247,6 +261,7 @@ function watchForBlankOrOffline(win: BrowserWindow) {
   });
   wc.on("did-finish-load", () => {
     if (!wc.getURL().startsWith(APP_URL)) return;
+    retryDelay = 2000; // reached the server again; reset the backoff for next time
     setTimeout(async () => {
       if (win.isDestroyed() || !wc.getURL().startsWith(APP_URL)) return;
       const text = await wc.executeJavaScript("document.body ? document.body.innerText.trim().length : 0").catch(() => 0);
@@ -415,7 +430,7 @@ async function updateTray() {
       { label: status, enabled: false },
       ...(keepAwakeId !== null ? [{ label: "Keeping this Mac awake while profiles sync", enabled: false }] : []),
       { type: "separator" },
-      { label: `Open ${APP_NAME}`, click: showMain },
+      { label: `Open ${APP_NAME}`, click: () => showMain() },
       { label: `Sign out of ${APP_NAME}`, click: () => void signOutOfApp() },
       s.linkedInSession
         ? { label: "Sign out of LinkedIn", click: () => void agent.signOutOfLinkedIn() }
@@ -491,7 +506,9 @@ app.whenReady().then(() => {
     notifyPage();
   };
   void updateTray();
-  if (!app.getLoginItemSettings().wasOpenedAsHidden) showMain();
+  // Always show the window on launch — even an auto-start at login — so the app is visibly running. When macOS
+  // launched it hidden (openAsHidden), show it inactive so it appears in the background without grabbing focus.
+  showMain({ inactive: app.getLoginItemSettings().wasOpenedAsHidden });
   agent.start();
   // When the Mac wakes from sleep or the screen unlocks, sync right away instead of waiting for the next 60s
   // tick (onChange refreshes the menu bar). On suspend the Mac stops anyway and the server fails over to the VM.
