@@ -10,7 +10,11 @@ import { useLocalData } from "../local-data";
 // inputs; null loads nothing.
 const results = new Map<string, unknown>();
 
-export function useLocal<T>(key: string | null, load: (db: PowerSyncDatabase) => Promise<T>, tables: string[], throttleMs = 30): T | undefined {
+// throttleMs defaults to 250ms (was 30ms): the feed/people loaders run heavy SQLite aggregations, and during a
+// connections import or a batch of profile fetches PowerSync streams many row changes at once — a 30ms window
+// re-ran the whole load on nearly every row, causing a recompute storm exactly when the local DB is largest.
+// Coalescing to 250ms collapses those bursts into one recompute; callers that need snappier updates pass a lower value.
+export function useLocal<T>(key: string | null, load: (db: PowerSyncDatabase) => Promise<T>, tables: string[], throttleMs = 250): T | undefined {
   const local = useLocalData();
   const db = local?.db ?? null;
   const ready = Boolean(db) && Boolean(local?.hasCopy);
