@@ -29,11 +29,17 @@ export function recheckTiers(): { tier: RecheckTier; everyDays: number; priority
 
 const PLAN_EVERY_MS = 60 * 60_000;
 
+// Adaptive cadence: an "everyone"-tier profile that keeps coming back unchanged has its interval widened by
+// 2^(unchanged re-checks), capped at this multiplier. With the 45-day base that's 45 → 90 → 180 → 360 days, so a
+// truly-dormant contact settles at a yearly check while budget frees up for profiles that actually change. "close"
+// and "active" tiers are never widened (you've starred them, or they moved recently). Resets on any change.
+const EVERYONE_BACKOFF_MAX_MULT = 8;
+
 // Shared SQL: one row per fetched LinkedIn contact with its tier, interval, priority and due time.
 // Every interpolated value is an integer from validated settings.
 const tieredSql = (TIERS = recheckTiers(), ACTIVE_WINDOW_DAYS = settings().RECHECK_ACTIVE_WINDOW_DAYS) => `
   with base as (
-    select c.id as contact_id, c.user_id, p.linkedin_fetched_at as fetched_at,
+    select c.id as contact_id, c.user_id, p.linkedin_fetched_at as fetched_at, p.unchanged_rechecks,
            (select cl.lookup_id from contact_lookups cl join lookups l on l.id = cl.lookup_id
              where cl.contact_id = c.id and l.type = 'linkedin' order by cl.is_primary desc limit 1) as lookup_id,
            case
@@ -49,7 +55,10 @@ const tieredSql = (TIERS = recheckTiers(), ACTIVE_WINDOW_DAYS = settings().RECHE
   ),
   tiered as (
     select b.*,
-           case b.tier ${TIERS.map((t) => `when '${t.tier}' then ${t.everyDays}`).join(" ")} end as every_days,
+           (case b.tier ${TIERS.map((t) => `when '${t.tier}' then ${t.everyDays}`).join(" ")} end)
+             * (case when b.tier = 'everyone'
+                     then least(power(2::numeric, least(b.unchanged_rechecks, 20)), ${EVERYONE_BACKOFF_MAX_MULT})::int
+                     else 1 end) as every_days,
            case b.tier ${TIERS.map((t) => `when '${t.tier}' then ${t.priority}`).join(" ")} end as priority
       from base b where b.lookup_id is not null
   )`;

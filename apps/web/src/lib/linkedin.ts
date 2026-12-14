@@ -217,9 +217,10 @@ function msUntilLocalMidnight(tz: string) {
 
 // ───────────── writing LinkedIn data ─────────────
 
-// Writes source rows for one identifier and logs what changed. Callers rebuild the profile afterwards.
-async function writeLinkedInFields(t: Db, userId: string, contactId: string, lookupId: string, fields: Partial<Record<FieldName, unknown>>) {
-  await writeLinkedInFieldsBulk(t, userId, [{ contactId, lookupId, fields }]);
+// Writes source rows for one identifier and logs what changed. Returns the number of changelog entries recorded
+// (0 = nothing changed). Callers rebuild the profile afterwards.
+async function writeLinkedInFields(t: Db, userId: string, contactId: string, lookupId: string, fields: Partial<Record<FieldName, unknown>>): Promise<number> {
+  return writeLinkedInFieldsBulk(t, userId, [{ contactId, lookupId, fields }]);
 }
 
 // The same for many identifiers in three queries (previous values, changelog, new values), whatever the count:
@@ -228,9 +229,9 @@ async function writeLinkedInFieldsBulk(
   t: Db,
   userId: string,
   items: { contactId: string; lookupId: string; fields: Partial<Record<FieldName, unknown>> }[],
-) {
+): Promise<number> {
   const work = items.filter((i) => Object.keys(i.fields).length);
-  if (!work.length) return;
+  if (!work.length) return 0;
   const names = [...new Set(work.flatMap((i) => Object.keys(i.fields)))];
   const prev = await t.query<{ lookup_id: string; field_name: string; value: unknown }>(
     `select lookup_id, field_name, value from lookup_enrichment
@@ -279,6 +280,7 @@ async function writeLinkedInFieldsBulk(
      do update set value = excluded.value, fetched_at = now(), updated_at = now()`,
     [userId, set.lookup, set.field, set.value, SOURCE_PRIORITY.linkedin_ext],
   );
+  return log.contact.length;
 }
 
 interface LeasedJob {
@@ -320,7 +322,7 @@ export async function applyProfileResult(userId: string, deviceId: string, jobId
         userId,
       ]);
     }
-    await writeLinkedInFields(t, userId, job.contact_id, job.lookup_id, fields);
+    const changed = (await writeLinkedInFields(t, userId, job.contact_id, job.lookup_id, fields)) > 0;
     // Skills aren't diffed into the feed (they churn); kept as one list next to the other LinkedIn fields.
     if (profile.skills) {
       await t.query(
@@ -354,6 +356,18 @@ export async function applyProfileResult(userId: string, deviceId: string, jobId
     const eduMissing = profile.partial_sections.education !== false; // skipped, failed, or absent
     const partial = Boolean(profile.partial_sections.experience) || (eduMissing && !eduIntentionallySkipped);
     await rebuildContactProfile(t, userId, job.contact_id, { linkedinFetched: true, linkedinPartial: partial });
+    // Adaptive cadence: on a RE-check (the profile was already fetched before), reset the unchanged streak when a
+    // field changed, otherwise grow it — recheck.ts widens the re-check interval for profiles that keep coming back
+    // unchanged, freeing daily budget for ones that actually move. The first-ever fetch is NOT counted (newly
+    // populated fields aren't "changes", so it would otherwise look dormant immediately).
+    if (before?.fetched) {
+      await t.query(
+        changed
+          ? "update contact_profiles set unchanged_rechecks = 0 where contact_id = $1"
+          : "update contact_profiles set unchanged_rechecks = unchanged_rechecks + 1 where contact_id = $1",
+        [job.contact_id],
+      );
+    }
     await t.query("update refresh_jobs set status = 'done', error = null, finished_at = now(), updated_at = now() where id = $1", [job.id]);
     // A section that failed gets one more try later; twice in a row and it waits for the stale refresh.
     if (partial && !wasPartial) await queueRefresh(t, userId, job.contact_id, "stale");
