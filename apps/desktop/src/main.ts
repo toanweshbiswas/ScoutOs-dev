@@ -264,14 +264,21 @@ function watchForBlankOrOffline(win: BrowserWindow) {
     retryDelay = 2000; // reached the server again; reset the backoff for next time
     setTimeout(async () => {
       if (win.isDestroyed() || !wc.getURL().startsWith(APP_URL)) return;
-      const text = await wc.executeJavaScript("document.body ? document.body.innerText.trim().length : 0").catch(() => 0);
-      if (text > 0) return;
+      // Recover from two broken end-states: a blank window (interrupted load), and the web app's error page
+      // ("This page couldn't load"), which Next.js renders on a transient server error or a stale client/server
+      // bundle mismatch. A hard reload (fresh assets) clears both; cap the attempts so a real outage isn't hammered.
+      const probe = await wc
+        .executeJavaScript(
+          "(() => { const t = document.body ? document.body.innerText : ''; return { blank: t.trim().length === 0, err: /couldn.t load|Reload to try again/i.test(t) }; })()",
+        )
+        .catch(() => ({ blank: false, err: false }));
+      if (!probe.blank && !probe.err) return;
       if (Date.now() - blankWindowStart > 5 * 60_000) {
         blankWindowStart = Date.now();
         blankReloads = 0;
       }
       if (blankReloads++ < 3) wc.reloadIgnoringCache();
-    }, 6000);
+    }, 5000);
   });
   // A crashed or killed renderer also comes back on its own.
   wc.on("render-process-gone", () => scheduleRetry());
