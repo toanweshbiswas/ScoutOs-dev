@@ -3,7 +3,7 @@ import { mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "no
 import { homedir } from "node:os";
 import path from "node:path";
 import postgres from "postgres";
-import { ProxyAgent, fetch as undiciFetch, type Dispatcher } from "undici";
+import { ProxyAgent, type Dispatcher } from "undici";
 import { STORAGE_KEYS, pair, tick, type Deps, type Pairing } from "@mesh/agent";
 
 // SapienOs VM sync runner.
@@ -239,11 +239,7 @@ function depsFor(userId: string, cookie: Cookie): Deps {
       if (!headers.has("accept-language")) headers.set("accept-language", "en-US,en;q=0.9");
       const liInit = { ...init, headers } as RequestInit & { dispatcher?: Dispatcher };
       if (dispatcher) liInit.dispatcher = dispatcher;
-      // Use undici's own fetch (not Node's global fetch) so the ProxyAgent — also from undici — is a
-      // compatible dispatcher. On the VM's Node 22, the global fetch's internally-bundled undici rejects an
-      // undici@8 ProxyAgent ("invalid onRequestStart method"), so the proxied request must go through
-      // undici's matching fetch. undici's Response is the standard shape the worker already consumes.
-      return undiciFetch(input as never, liInit as never) as unknown as ReturnType<typeof fetch>;
+      return fetch(input, liInit);
     }
     return fetch(input, init);
   }) as typeof fetch;
