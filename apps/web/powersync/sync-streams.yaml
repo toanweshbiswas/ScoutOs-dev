@@ -33,6 +33,6 @@ streams:
       - SELECT *, user_id AS id FROM linkedin_accounts WHERE user_id = auth.user_id()
       - SELECT id, contact_id, lookup_id, reason, status, priority, attempts, created_at, finished_at FROM refresh_jobs WHERE user_id = auth.user_id()
       - SELECT id, user_id, created_at FROM avatars WHERE user_id = auth.user_id()
-      - SELECT * FROM interactions WHERE user_id = auth.user_id()
-      - SELECT *, interaction_id || ':' || lookup_id AS id FROM interaction_participants WHERE user_id = auth.user_id()
-      - SELECT * FROM social_posts WHERE user_id = auth.user_id()
+      # interactions, interaction_participants and social_posts were replicated to every device but no app screen
+      # reads them (they appear only in the local schema, never in a query) — pure replication/local-DB waste for a
+      # large account, so they are not synced. Re-add here if an app screen starts using them.
