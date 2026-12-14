@@ -259,6 +259,14 @@ function watchForBlankOrOffline(win: BrowserWindow) {
     void win.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(offlineHtml())}`);
     scheduleRetry();
   });
+  // A 5xx response (e.g. nginx's "502 Bad Gateway" while the backend is down or restarting) is a COMPLETED
+  // navigation, so did-fail-load never fires and the page's content isn't the app's own error page. Treat it as an
+  // outage: show the reconnecting page and keep retrying until the server is healthy, so the user never sits on it.
+  wc.on("did-navigate", (_e, url, httpResponseCode) => {
+    if (!url.startsWith(APP_URL) || httpResponseCode < 500) return;
+    void win.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(offlineHtml())}`);
+    scheduleRetry();
+  });
   wc.on("did-finish-load", () => {
     if (!wc.getURL().startsWith(APP_URL)) return;
     retryDelay = 2000; // reached the server again; reset the backoff for next time
