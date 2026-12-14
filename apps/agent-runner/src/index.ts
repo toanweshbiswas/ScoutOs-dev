@@ -1,9 +1,8 @@
 import { createDecipheriv, createHash, randomBytes } from "node:crypto";
-import { mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
 import postgres from "postgres";
-import { ProxyAgent, type Dispatcher } from "undici";
 import { STORAGE_KEYS, pair, tick, type Deps, type Pairing } from "@mesh/agent";
 
 // SapienOs VM sync runner.
@@ -25,8 +24,6 @@ const OFFLINE_MINUTES = num(env.VM_OFFLINE_MINUTES, 5);
 const POLL_MS = num(env.VM_RUNNER_POLL_MS, 30_000);
 const CONCURRENCY = num(env.VM_RUNNER_CONCURRENCY, 2);
 const STATE_DIR = env.VM_RUNNER_STATE_DIR || path.join(homedir(), ".scoutos-vm");
-// Per-user outbound proxy config (JSON file, read live). See loadProxyMap below.
-const PROXY_CONFIG = env.VM_PROXY_CONFIG || path.join(STATE_DIR, "proxies.json");
 // Kill switch, ON by default. The admin panel writes app_settings.vm_sync_enabled (runtime, no redeploy); if that
 // row is unset, fall back to the VM_SYNC_ENABLED env var, which also defaults ON. Set the row (or env) to 0/false
 // to make the VM sync nobody.
@@ -58,58 +55,6 @@ const LINKEDIN = "https://www.linkedin.com";
 const CHROME_UA =
   "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 const sha256hex = (s: string) => createHash("sha256").update(s).digest("hex");
-
-// Per-user outbound proxy, so a user's LinkedIn traffic egresses from an IP in their own city/ISP instead of the
-// VM's datacenter IP (the thing LinkedIn rejects on sight). The config is a JSON file read live and mtime-cached —
-// no redeploy, and instantly reversible: remove a user's entry and the VM goes straight back to the datacenter IP
-// for them. Only LinkedIn requests are proxied; the runner's own API calls (localhost) always go direct.
-// Shape: { "default"?: "http://user:pass@host:port", "users"?: { "<userId>": "http://user:pass@host:port" } }
-// A bare { "<userId>": "url" } map is accepted too. Credentials stay on this box (same trust boundary as the
-// cookie key in .env.local), never go in the database, and are never logged — only the proxy host is.
-type ProxyMap = { default?: string | null; users: Record<string, string> };
-let proxyMapCache: { mtimeMs: number; map: ProxyMap } | null = null;
-const proxyAgents = new Map<string, ProxyAgent>();
-const proxyLogged = new Set<string>();
-
-function loadProxyMap(): ProxyMap {
-  let mtimeMs: number;
-  try {
-    mtimeMs = statSync(PROXY_CONFIG).mtimeMs;
-  } catch {
-    if (proxyMapCache) console.log("[vm-runner] proxy config removed; no proxies");
-    proxyMapCache = null; // no file: no proxies (datacenter IP)
-    return { users: {} };
-  }
-  if (proxyMapCache && proxyMapCache.mtimeMs === mtimeMs) return proxyMapCache.map;
-  try {
-    const raw = JSON.parse(readFileSync(PROXY_CONFIG, "utf8"));
-    const map: ProxyMap =
-      raw && typeof raw === "object" && (raw.users || "default" in raw)
-        ? { default: raw.default ?? null, users: (raw.users ?? {}) as Record<string, string> }
-        : { users: (raw ?? {}) as Record<string, string> }; // bare { userId: url } map
-    proxyMapCache = { mtimeMs, map };
-    console.log(`[vm-runner] proxy config loaded: ${Object.keys(map.users).length} user(s)${map.default ? " + default" : ""}`);
-    return map;
-  } catch (e) {
-    console.warn("[vm-runner] proxy config unreadable, ignoring:", e instanceof Error ? e.message : e);
-    return proxyMapCache?.map ?? { users: {} };
-  }
-}
-
-function proxyUrlFor(userId: string): string | null {
-  const map = loadProxyMap();
-  return map.users[userId] ?? map.default ?? null;
-}
-
-// One pooled ProxyAgent per distinct proxy URL (reused across ticks).
-function proxyAgentFor(url: string): ProxyAgent {
-  let agent = proxyAgents.get(url);
-  if (!agent) {
-    agent = new ProxyAgent(url);
-    proxyAgents.set(url, agent);
-  }
-  return agent;
-}
 
 // Must match apps/web/src/lib/session-crypto.ts exactly: key = sha256(LINKEDIN_COOKIE_KEY); blob = iv(12)|tag(16)|ct.
 function decryptCookie(blob: Buffer): string {
@@ -211,35 +156,15 @@ function cookieHeader(cookie: Cookie): string {
 function depsFor(userId: string, cookie: Cookie): Deps {
   const store = new FileStore(path.join(STATE_DIR, `${userId}.json`));
   const cookieStr = cookieHeader(cookie);
-  // If this user has a proxy configured, route their LinkedIn traffic through it (home-city/ISP IP) instead of the
-  // VM's datacenter IP. Pooled per URL; logged once per user+host (host only, never credentials).
-  const proxyUrl = proxyUrlFor(userId);
-  const dispatcher: Dispatcher | null = proxyUrl ? proxyAgentFor(proxyUrl) : null;
-  if (proxyUrl) {
-    let host = "?";
-    try {
-      host = new URL(proxyUrl).host;
-    } catch {
-      /* keep "?" */
-    }
-    const k = `${userId}|${host}`;
-    if (!proxyLogged.has(k)) {
-      proxyLogged.add(k);
-      console.log(`[vm:${userId.slice(0, 8)}] routing LinkedIn via proxy ${host}`);
-    }
-  }
-  // LinkedIn requests carry this user's full cookie jar + a browser UA so the VM presents the same known device,
-  // and go through the proxy when configured; app requests are plain, direct fetches. VOYAGER_HEADERS and
-  // csrf-token are set by the shared worker and preserved here.
+  // LinkedIn requests carry this user's full cookie jar + a browser UA so the VM presents the same known device;
+  // app requests are plain fetches. VOYAGER_HEADERS and csrf-token are set by the shared worker and preserved here.
   const fetchImpl = ((input: Parameters<typeof fetch>[0], init?: Parameters<typeof fetch>[1]) => {
     if (String(input).startsWith(LINKEDIN)) {
       const headers = new Headers(init?.headers);
       headers.set("cookie", cookieStr);
       if (!headers.has("user-agent")) headers.set("user-agent", CHROME_UA);
       if (!headers.has("accept-language")) headers.set("accept-language", "en-US,en;q=0.9");
-      const liInit = { ...init, headers } as RequestInit & { dispatcher?: Dispatcher };
-      if (dispatcher) liInit.dispatcher = dispatcher;
-      return fetch(input, liInit);
+      return fetch(input, { ...init, headers });
     }
     return fetch(input, init);
   }) as typeof fetch;
