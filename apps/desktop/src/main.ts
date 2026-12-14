@@ -442,7 +442,14 @@ async function updateTray() {
         label: "Start at login",
         type: "checkbox",
         checked: app.getLoginItemSettings().openAtLogin,
-        click: (item) => app.setLoginItemSettings({ openAtLogin: item.checked, openAsHidden: true }),
+        click: (item) => {
+          app.setLoginItemSettings({ openAtLogin: item.checked, openAsHidden: true });
+          // Record an explicit OFF so ensureLoginItem() never forces it back on; clear it when turned back on.
+          try {
+            if (item.checked) rmSync(loginDisabledFile(), { force: true });
+            else writeFileSync(loginDisabledFile(), JSON.stringify({ at: Date.now() }), { mode: 0o600 });
+          } catch {}
+        },
       },
       { type: "separator" },
       { label: "Quit", click: () => app.quit() },
@@ -452,15 +459,15 @@ async function updateTray() {
 
 // ───────────── always-on: start at login by default ─────────────
 // Syncing only runs while the app is running, so the app starts at login (hidden, in the menu bar) by default.
-// We apply this once; after that the user's own "Start at login" choice in the menu bar is respected and never
-// overridden. A marker file records that the default was applied.
-const loginDefaultFile = () => path.join(app.getPath("userData"), "login-default.json");
-function applyDefaultLoginItem() {
+// "Start at login" is ON by default and self-healing: we re-assert it on every launch so a failed or later-cleared
+// registration can't silently leave the app not starting on boot. The ONLY exception is when the user explicitly
+// turns it off in the menu bar — that's recorded in a marker file and always respected (never forced back on).
+const loginDisabledFile = () => path.join(app.getPath("userData"), "login-disabled.json");
+function ensureLoginItem() {
   if (process.env.MESH_USER_DATA) return; // tests / second profile: don't touch the real login items
-  if (existsSync(loginDefaultFile())) return;
+  if (existsSync(loginDisabledFile())) return; // user chose off; respect it
   try {
     app.setLoginItemSettings({ openAtLogin: true, openAsHidden: true });
-    writeFileSync(loginDefaultFile(), JSON.stringify({ appliedAt: Date.now() }), { mode: 0o600 });
   } catch {}
 }
 
@@ -497,7 +504,7 @@ app.whenReady().then(() => {
   APP_URL = resolveAppUrl();
   if (pendingAuthLink) setTimeout(() => handleAuthLink(pendingAuthLink!), 0);
   agent = new Agent();
-  applyDefaultLoginItem();
+  ensureLoginItem();
   const icon = nativeImage.createFromPath(path.join(__dirname, "..", "assets", "trayTemplate.png"));
   icon.setTemplateImage(true);
   tray = new Tray(icon);
@@ -506,9 +513,10 @@ app.whenReady().then(() => {
     notifyPage();
   };
   void updateTray();
-  // Always show the window on launch — even an auto-start at login — so the app is visibly running. When macOS
-  // launched it hidden (openAsHidden), show it inactive so it appears in the background without grabbing focus.
-  showMain({ inactive: app.getLoginItemSettings().wasOpenedAsHidden });
+  // On a manual launch, show the window. On an auto-start at login (openAsHidden), stay silently in the menu bar —
+  // the tray icon (and a "!" badge when it needs you) shows it's running — so the app lives in the background and
+  // never pops a window on every boot. Sync runs regardless of whether a window is open.
+  if (!app.getLoginItemSettings().wasOpenedAsHidden) showMain();
   agent.start();
   // When the Mac wakes from sleep or the screen unlocks, sync right away instead of waiting for the next 60s
   // tick (onChange refreshes the menu bar). On suspend the Mac stops anyway and the server fails over to the VM.
