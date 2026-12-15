@@ -1,6 +1,29 @@
+import { execSync } from "node:child_process";
 import type { NextConfig } from "next";
 
+// Version-skew protection. The desktop app is a long-lived shell that loads its whole UI live from this origin;
+// a single-instance `next start` only ever serves the newest build, so after a redeploy the still-open app asks
+// for chunks that no longer exist -> 404 -> ChunkLoadError -> the "This page couldn't load" error page.
+// Setting deploymentId makes Next compare the client's deployment id against the server's (x-nextjs-deployment-id
+// header) and do a hard reload instead of a client navigation on mismatch, so a stale app heals itself in one
+// reload. The id must change per deploy and be identical between `next build` and `next start`: the git HEAD sha
+// satisfies both since we build and start on the same checkout. NEXT_DEPLOYMENT_ID overrides it where git isn't
+// available; if neither resolves, the feature is simply off (no breakage).
+function resolveDeploymentId(): string | undefined {
+  if (process.env.NEXT_DEPLOYMENT_ID) return process.env.NEXT_DEPLOYMENT_ID;
+  try {
+    return (
+      execSync("git rev-parse --short HEAD", { stdio: ["ignore", "pipe", "ignore"] })
+        .toString()
+        .trim() || undefined
+    );
+  } catch {
+    return undefined;
+  }
+}
+
 const nextConfig: NextConfig = {
+  deploymentId: resolveDeploymentId(),
   // Lets a second dev server (e.g. a mock-LinkedIn instance on another port) run from the same folder.
   distDir: process.env.NEXT_DIST_DIR || ".next",
   transpilePackages: ["@mesh/core"],
