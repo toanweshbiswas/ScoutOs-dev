@@ -37,7 +37,13 @@ test("classifyChanges: job change, promotion, left, headline-only, noise", () =>
   assert.equal(looksLikeFounder("Full Stack Engineer at Stealth Startup"), false);
   assert.equal(looksLikeFounder("Data Analyst | Business Analytics"), false);
   assert.equal(looksLikeFounder("AI Automation Intern at OyeLabs | AI/ML Enthusiast"), false);
-  // Real founders / stealth builders that must stay.
+  // Plural "founders" names other people (audience), not the person's own role — must NOT match.
+  assert.equal(looksLikeFounder("Chief of Staff | Building alongside founders"), false);
+  assert.equal(looksLikeFounder("Investor | backing founders | ex-McKinsey"), false);
+  assert.equal(looksLikeFounder("Founder's Office @ X | Driving GTM alongside Founders"), false);
+  assert.equal(looksLikeFounder("Building the future of aviation | Investor in great ideas"), false);
+  // Real founders / stealth builders that must stay (singular "Founder" is their own role).
+  assert.equal(looksLikeFounder("Founder, Venture Garage - Working alongside founders"), true);
   assert.equal(looksLikeFounder("Co-Founder & MD, Priquant Ventures | Investor"), true);
   assert.equal(looksLikeFounder("Building in Stealth | IIT Bombay"), true);
   assert.equal(looksLikeFounder("Stealth"), true);

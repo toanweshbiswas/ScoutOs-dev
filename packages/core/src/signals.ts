@@ -90,12 +90,15 @@ export function classifyChanges(rows: ChangeRow[]): Signal | null {
   return null;
 }
 
-// Explicit founder / co-founder role. The negative lookahead rules out "Founder's Office" (a staff
-// role in a founder's team, not a founder) while keeping "Co-Founder & CEO", "Founder, Stealth AI", etc.
-const FOUNDER_ROLE = /\b(co[- ]?founders?|founders?)\b(?!['’]?s? office)/i;
+// Explicit founder / co-founder role. SINGULAR only: a person's own role reads "Founder" / "Co-Founder",
+// whereas plural "founders" almost always names other people they serve ("building alongside founders",
+// "backing founders", "helping founders") — matching it tags investors, chiefs of staff, and coaches.
+// The negative lookahead also rules out "Founder's Office" (a staff role in a founder's team).
+const FOUNDER_ROLE = /\b(co[- ]?founder|founder)\b(?!['’]?s? office)/i;
 
-// Building their own venture (said of themselves, not of an employer).
-const BUILDING = /(building something new|building the future|working on something new|starting up)/i;
+// Building their own venture (said of themselves). Kept narrow: "building the future / the next …" is
+// marketing wording investors and operators use too, so it is deliberately excluded.
+const BUILDING = /(building something new|working on something new)/i;
 
 // Working AT a stealth company (an employee: "Engineer at Stealth Startup"), as opposed to building one.
 const AT_STEALTH = /\bat stealth\b/i;
