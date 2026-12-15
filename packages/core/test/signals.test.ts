@@ -21,15 +21,26 @@ test("classifyChanges: job change, promotion, left, headline-only, noise", () =>
   const left = classifyChanges([ended, head])!;
   assert.equal(left.type, "left");
   assert.equal(left.headline?.now, "Exploring what's next");
-  assert.equal(isFounderSignal(left), true);
+  // Leaving a job + "exploring what's next" is a job seeker, not a founder.
+  assert.equal(isFounderSignal(left), false);
   assert.equal(classifyChanges([head])?.type, "headline");
   assert.equal(classifyChanges([{ field_name: "bio", kind: "changed", old_value: "a", new_value: "b" }]), null);
   assert.equal(isFounderSignal(classifyChanges([{ ...head, new_value: "Senior PM @ Swiggy" }])!), false);
   // Becoming a founder is a signal; already being one isn't.
   assert.equal(isFounderSignal(classifyChanges([{ ...head, old_value: "PM @ Swiggy", new_value: "Co-founder @ Newco" }])!), true);
   assert.equal(isFounderSignal(classifyChanges([{ ...head, old_value: "Founder @ Kitebird", new_value: "Founder & CEO @ Kitebird" }])!), false);
-  assert.equal(looksLikeFounder("Founder at Lumen"), false);
+  assert.equal(looksLikeFounder("Founder at Lumen"), true);
   assert.equal(looksLikeFounder("Building something new | ex-Lumen"), true);
+  // False positives that must NOT be founders: staff in a founder's office, and employees at stealth startups.
+  assert.equal(looksLikeFounder("Founder's Office - Startup Consultant | Growth & Strategy"), false);
+  assert.equal(looksLikeFounder("Head of Artificial Intelligence at Stealth Startup"), false);
+  assert.equal(looksLikeFounder("Full Stack Engineer at Stealth Startup"), false);
+  assert.equal(looksLikeFounder("Data Analyst | Business Analytics"), false);
+  assert.equal(looksLikeFounder("AI Automation Intern at OyeLabs | AI/ML Enthusiast"), false);
+  // Real founders / stealth builders that must stay.
+  assert.equal(looksLikeFounder("Co-Founder & MD, Priquant Ventures | Investor"), true);
+  assert.equal(looksLikeFounder("Building in Stealth | IIT Bombay"), true);
+  assert.equal(looksLikeFounder("Stealth"), true);
 });
 
 test("betweenRoles: every role ended and no new venture in the headline", () => {

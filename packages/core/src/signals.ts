@@ -90,28 +90,49 @@ export function classifyChanges(rows: ChangeRow[]): Signal | null {
   return null;
 }
 
-// Wording that suggests someone is between things or starting something new.
-const NEW_VENTURE = /(building something new|\bstealth\b|exploring what'?s next|open to (new )?(opportunities|conversations|roles)|on a break|figuring out what'?s next)/i;
-const FOUNDER_ROLE = /\b(co-?founder|founder)\b/i;
+// Explicit founder / co-founder role. The negative lookahead rules out "Founder's Office" (a staff
+// role in a founder's team, not a founder) while keeping "Co-Founder & CEO", "Founder, Stealth AI", etc.
+const FOUNDER_ROLE = /\b(co[- ]?founders?|founders?)\b(?!['’]?s? office)/i;
 
-// "Might be starting something": left with no new role, just became a founder, or a headline change that
-// reads like a new venture. A long-standing "Founder at X" headline on its own is not a signal.
+// Building their own venture (said of themselves, not of an employer).
+const BUILDING = /(building something new|building the future|working on something new|starting up)/i;
+
+// Working AT a stealth company (an employee: "Engineer at Stealth Startup"), as opposed to building one.
+const AT_STEALTH = /\bat stealth\b/i;
+
+// "Between things / open to work" — a job seeker, NOT a founder. Kept separate so the founder radar
+// never picks these up, but "what's next" detection (betweenRoles) still does.
+const BETWEEN = /(exploring what'?s next|open to (?:new )?(?:opportunities|conversations|roles|work)|on a break|figuring out what'?s next)/i;
+
+// Does this text (a headline, role, or company) say the person is a founder / building their own thing?
+// Stealth counts only when it describes them ("Building in Stealth", "Stealth"), not "… at Stealth Startup".
+function textSaysFounder(text: string | null | undefined): boolean {
+  const t = text ?? "";
+  if (!t) return false;
+  if (FOUNDER_ROLE.test(t)) return true;
+  if (BUILDING.test(t)) return true;
+  if (/\bstealth\b/i.test(t) && !AT_STEALTH.test(t)) return true;
+  return false;
+}
+
+// A founder signal: started a role that says founder/building, or a headline that newly reads like a
+// founder (and didn't before). Leaving a job, "open to work", or being an employee at a stealth startup
+// are NOT founder signals — only founders and co-founders belong on the Founder watch radar.
 export function isFounderSignal(s: Signal): boolean {
-  if (s.type === "left") return true;
-  if (s.to && (FOUNDER_ROLE.test(s.to.role ?? "") || NEW_VENTURE.test(s.to.company))) return true;
+  if (s.to && textSaysFounder(s.to.role)) return true;
   const now = s.headline?.now ?? "";
   const before = s.headline?.old ?? "";
-  return NEW_VENTURE.test(now) || (FOUNDER_ROLE.test(now) && !FOUNDER_ROLE.test(before));
+  return textSaysFounder(now) && !textSaysFounder(before);
 }
 
-// For people with no recent change: only the "between things / stealth" wording counts.
+// For people with no recent change: are they a founder / clearly building something of their own?
 export function looksLikeFounder(headline: string | null | undefined): boolean {
-  return NEW_VENTURE.test(headline ?? "");
+  return textSaysFounder(headline);
 }
 
-// Says they're between things, starting something or a founder: then they're not "between roles" (see below).
+// Says they're a founder, building something, or between things: then they're not "between roles" (see below).
 export function headlineSaysNext(headline: string | null | undefined): boolean {
-  return NEW_VENTURE.test(headline ?? "") || FOUNDER_ROLE.test(headline ?? "");
+  return textSaysFounder(headline) || BETWEEN.test(headline ?? "");
 }
 
 export interface BetweenRoles {
