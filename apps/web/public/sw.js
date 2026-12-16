@@ -12,11 +12,13 @@
 // Nothing personal is kept beyond what the app's page itself contains; signing out deletes all of it
 // (LocalDataSignedOut in components/local-data.tsx).
 
-const VERSION = 1;
+const VERSION = 2;
 const PAGES = `sapienos-pages-v${VERSION}`;
 const CODE = `sapienos-code-v${VERSION}`;
 const CODE_MAX = 600; // files; the oldest go first once there are more (old app versions' code)
 const NETWORK_WAIT_MS = 4000;
+const NAV_RETRIES = 3; // extra attempts before giving up on a network-only page
+const NAV_RETRY_DELAY_MS = 700; // wait between attempts, to ride out the brief network gap on sleep/wake
 
 self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", (e) => {
@@ -46,11 +48,30 @@ self.addEventListener("fetch", (e) => {
   if (url.origin !== self.location.origin) return;
   if (req.mode === "navigate") {
     if (macRoute(url)) e.respondWith(appPage(req));
-    else e.respondWith(fetch(req).catch(() => offlinePage(url)));
+    else e.respondWith(networkPage(req, url));
     return;
   }
   if (url.pathname.startsWith("/_next/static/") || url.pathname.startsWith("/@powersync/")) e.respondWith(code(e, req, url));
 });
+
+// Network-only pages (sign-in, Settings, /runs, API-backed screens). A single failed fetch must NOT strand the
+// user on the offline page: on Mac sleep/wake the network stack isn't ready for a moment when the window
+// re-navigates, so the first fetch can fail while we're really online. Retry a few times before giving up, and
+// bail out at once only when the worker knows we're genuinely offline.
+async function networkPage(req, url) {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await withTimeout(fetch(req), NETWORK_WAIT_MS);
+    } catch {
+      if (attempt >= NAV_RETRIES || self.navigator.onLine === false) return offlinePage(url);
+      await sleep(NAV_RETRY_DELAY_MS);
+    }
+  }
+}
+
+function sleep(ms) {
+  return new Promise((r) => setTimeout(r, ms));
+}
 
 async function appPage(req) {
   const cache = await caches.open(PAGES);
