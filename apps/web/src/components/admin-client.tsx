@@ -10,15 +10,13 @@ import {
   retryUser,
   setSignupMode,
   setUserCap,
-  setVmSync,
   signOutUser,
   suspendUser,
   unsuspendUser,
   type AdminResult,
 } from "@/app/admin/actions";
 
-// Live "who's syncing now, and where" — polls /api/admin/live every few seconds. The Mac app (home IP) is the
-// left column; the VM runner (datacenter IP) is the right. A user can briefly show in both during a handoff.
+// Live "who's syncing now" in their Mac app — polls /api/admin/live every few seconds.
 export function LiveSync({ initial }: { initial: LiveRow[] }) {
   const [rows, setRows] = useState<LiveRow[]>(initial);
   useEffect(() => {
@@ -38,48 +36,23 @@ export function LiveSync({ initial }: { initial: LiveRow[] }) {
     };
   }, []);
   const ago = (s: number | null) => (s == null ? "" : s < 60 ? `${s}s ago` : `${Math.floor(s / 60)}m ago`);
-  const col = (title: string, list: LiveRow[], pick: (r: LiveRow) => number | null) => (
-    <div style={{ flex: "1 1 240px", minWidth: 0 }}>
-      <div className="cap">{title} · {list.length}</div>
-      {list.length ? (
-        list.map((r) => (
+  return (
+    <section className="set-card" style={{ margin: "0 0 16px" }}>
+      <div className="set-line" style={{ padding: "0 0 8px" }}>
+        <b>Syncing now · {rows.length}</b>
+        <span className="small muted" style={{ flex: "none" }}>live · refreshes every 3s (the Mac app checks in every ~60s)</span>
+      </div>
+      {rows.length ? (
+        rows.map((r) => (
           <div key={r.userId} className="small" style={{ display: "flex", justifyContent: "space-between", gap: 8, padding: "2px 0" }}>
             <span className="adm-email" style={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{r.email ?? "(no email)"}</span>
-            <span className="muted" style={{ flex: "none" }}>{ago(pick(r))}</span>
+            <span className="muted" style={{ flex: "none" }}>{ago(r.seconds)}</span>
           </div>
         ))
       ) : (
         <div className="small muted">No one right now</div>
       )}
-    </div>
-  );
-  return (
-    <section className="set-card" style={{ margin: "0 0 16px" }}>
-      <div className="set-line" style={{ padding: "0 0 8px" }}>
-        <b>Syncing now</b>
-        <span className="small muted" style={{ flex: "none" }}>live · refreshes every 3s (devices check in every ~30–60s)</span>
-      </div>
-      <div style={{ display: "flex", gap: 24, flexWrap: "wrap" }}>
-        {col("On the app (Mac)", rows.filter((r) => r.app), (r) => r.appSeconds)}
-        {col("On the VM", rows.filter((r) => r.vm), (r) => r.vmSeconds)}
-      </div>
     </section>
-  );
-}
-
-// Global VM failover kill switch (runtime, no redeploy).
-export function VmSwitch({ on }: { on: boolean }) {
-  const [cur, setCur] = useState(on);
-  const [pending, start] = useTransition();
-  const toggle = () =>
-    start(async () => {
-      const r = await setVmSync(!cur);
-      if (r?.ok) setCur(!cur);
-    });
-  return (
-    <button className={`btn sm${cur ? "" : " ghost"}`} disabled={pending} onClick={toggle} aria-pressed={cur}>
-      {pending ? "…" : cur ? "VM sync: ON" : "VM sync: OFF"}
-    </button>
   );
 }
 
@@ -104,7 +77,7 @@ export function SyncRowControls({ id, paused }: { id: string; paused: boolean })
   );
 }
 
-// Per-user daily full-profile cap (shared by the Mac app and the VM). Admin can change it inline.
+// Per-user daily full-profile cap. Admin can change it inline.
 export function UserCap({ id, cap }: { id: string; cap: number }) {
   const [cur, setCur] = useState(cap);
   const [pending, start] = useTransition();

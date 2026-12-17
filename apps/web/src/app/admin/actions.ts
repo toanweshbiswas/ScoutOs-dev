@@ -45,19 +45,6 @@ export async function setUserCap(id: string, cap: number): Promise<AdminResult> 
   return { ok: `Daily cap set to ${n}.` };
 }
 
-// Global VM kill switch (runtime, no redeploy): the VM runner reads this from app_settings each poll.
-export async function setVmSync(on: boolean): Promise<AdminResult> {
-  const admin = await requireAdmin();
-  const d = await db();
-  await d.query(
-    "insert into app_settings (key, value, updated_at) values ('vm_sync_enabled', $1::jsonb, now()) on conflict (key) do update set value = excluded.value, updated_at = now()",
-    [JSON.stringify(on)],
-  );
-  await audit(d, admin, on ? "vm.on" : "vm.off", null);
-  revalidatePath("/admin");
-  return { ok: on ? "VM sync enabled." : "VM sync disabled — Mac-only." };
-}
-
 export async function pauseUser(id: string, on: boolean): Promise<AdminResult> {
   const admin = await requireAdmin();
   const d = await db();

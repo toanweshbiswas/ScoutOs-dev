@@ -1,6 +1,6 @@
 import Link from "next/link";
 import type { Metadata } from "next";
-import { AddAccessForm, LiveSync, RemoveAccessButton, SignupModeSwitch, SyncRowControls, UserActions, UserCap, VmSwitch } from "@/components/admin-client";
+import { AddAccessForm, LiveSync, RemoveAccessButton, SignupModeSwitch, SyncRowControls, UserActions, UserCap } from "@/components/admin-client";
 import { agoText } from "@/components/ui";
 import { SOCIALS, attentionCount, connectedSocials, liveActivity, loadAccessList, loadAudit, loadOverview, loadSync, loadSystem, loadUsers, requireAdmin, signupMode, type AuditRow } from "@/lib/admin";
 
@@ -117,7 +117,7 @@ async function Users({ q }: { q: string }) {
                     {u.email ?? "(no email)"}
                     {u.admin && <span className="adm-tag">Admin</span>}
                     {u.suspendedAt && <span className="adm-tag bad">Suspended</span>}
-                    {u.mode !== "idle" && <span className="adm-tag">{u.mode === "vm" ? "On VM" : "On app"}</span>}
+                    {u.mode !== "idle" && <span className="adm-tag">On app</span>}
                   </div>
                   <div className="small muted">
                     {u.name ? `${u.name} · ` : ""}joined {agoText(u.createdAt)} · last active {agoText(u.lastSeenAt ?? u.lastSignInAt)}
@@ -262,43 +262,25 @@ async function Activity() {
 }
 
 async function Sync() {
-  const [sys, rows] = await Promise.all([loadSystem(), loadSync()]);
+  const rows = await loadSync();
   return (
     <section style={{ display: "grid", gap: 14 }}>
-      <div className="set-card">
-        <div className="set-line" style={{ flexWrap: "wrap" }}>
-          <span style={{ minWidth: 0, flex: "1 1 260px" }}>
-            <b>VM failover</b>
-            <span className="small muted" style={{ display: "block" }}>
-              When a user&apos;s Mac is offline, the VM syncs from the datacenter IP — slower pace, and it stands down on any LinkedIn flag.
-              {sys.vmSyncSource === "env" ? " (currently set by the server env; toggling here takes over.)" : ""}
-            </span>
-          </span>
-          <VmSwitch on={sys.vmSyncOn} />
-        </div>
-        <div className="small muted" style={{ paddingTop: 8 }}>
-          VM pace ~{sys.vmMaxSpacingS}s/profile · cap {sys.defaultCap}/day (max {sys.maxCap}) · {sys.cookiesStored} cookie{sys.cookiesStored === 1 ? "" : "s"} stored for failover
-        </div>
-      </div>
       <div className="adm-list">
         {rows.map((r) => {
           const paused = r.userPaused || Boolean(r.pausedUntil && r.pausedUntil.getTime() > Date.now());
-          const stoodDown = Boolean(r.vmStoodDownUntil && r.vmStoodDownUntil.getTime() > Date.now());
           return (
             <article key={r.userId} className={`adm-user${paused ? " off" : ""}`}>
               <div className="adm-who">
                 <div style={{ minWidth: 0 }}>
                   <div className="adm-email">
                     {r.email ?? "(no email)"}
-                    {r.mode !== "idle" && <span className="adm-tag">{r.mode === "vm" ? "On VM" : "On app"}</span>}
+                    {r.mode !== "idle" && <span className="adm-tag">On app</span>}
                     {r.status === "needs_auth" && <span className="adm-tag bad">Signed out</span>}
                     {paused && <span className="adm-tag bad">Paused</span>}
-                    {stoodDown && <span className="adm-tag">VM standing down</span>}
                   </div>
                   <div className="small muted">
                     {r.profilesToday}/{r.dailyCap} today
                     {r.rateLimits ? ` · ${r.rateLimits} rate-limit${r.rateLimits === 1 ? "" : "s"} in a row` : ""}
-                    {` · cookie ${r.cookieAt ? agoText(r.cookieAt) : "none"}`}
                     {` · last fetch ${r.lastLeaseAt ? agoText(r.lastLeaseAt) : "never"}`}
                   </div>
                 </div>
@@ -315,7 +297,6 @@ async function Sync() {
 
 async function System() {
   const s = await loadSystem();
-  const vmLive = Boolean(s.vmLastSeenAt && Date.now() - new Date(s.vmLastSeenAt).getTime() < 300_000);
   const Row = ({ label, ok, detail }: { label: string; ok: boolean; detail: string }) => (
     <div className="set-line">
       <span>
@@ -329,9 +310,7 @@ async function System() {
     <section className="set-card">
       <Row label="Database" ok={s.dbOk} detail="Oracle Postgres · reachable" />
       <Row label="Offline copy (PowerSync)" ok={s.powerSync} detail={s.powerSync ? "Configured" : "Not configured"} />
-      <Row label="Cookie encryption" ok={s.cookieCrypto} detail={s.cookieCrypto ? `On · ${s.cookiesStored} stored` : "Off"} />
-      <Row label="VM runner" ok={vmLive} detail={s.vmLastSeenAt ? `last active ${agoText(s.vmLastSeenAt)} · ${s.vmDevices} device${s.vmDevices === 1 ? "" : "s"}` : "no activity yet"} />
-      <Row label="VM sync" ok={s.vmSyncOn} detail={`${s.vmSyncOn ? "On" : "Off"} (${s.vmSyncSource}) · ~${s.vmMaxSpacingS}s/profile · cap ${s.defaultCap}/${s.maxCap}`} />
+      <Row label="Daily cap" ok detail={`${s.defaultCap}/day (max ${s.maxCap})`} />
       <Row label="App check-ins" ok={Boolean(s.appLastSeenAt)} detail={s.appLastSeenAt ? `last ${agoText(s.appLastSeenAt)}` : "none yet"} />
     </section>
   );

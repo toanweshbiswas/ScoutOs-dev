@@ -147,7 +147,6 @@ export interface ExtensionAuth {
   userId: string;
   deviceId: string;
   expiresAt: Date;
-  kind: string; // 'desktop' | 'extension' | 'vm' — flag-routing treats the VM (datacenter IP) differently
 }
 
 export async function requireExtension(req: Request): Promise<ExtensionAuth> {
@@ -156,16 +155,16 @@ export async function requireExtension(req: Request): Promise<ExtensionAuth> {
   if (!token) throw new HttpError(401, "unauthenticated");
   const hash = sha256(token);
   const d = await db();
-  const row = await one<{ id: string; user_id: string; expires_at: Date; kind: string }>(
+  const row = await one<{ id: string; user_id: string; expires_at: Date }>(
     d,
     `update extension_devices set last_seen_at = now()
       where revoked_at is null
         and ((token_hash = $1 and expires_at > now()) or (prev_token_hash = $1 and prev_valid_until > now()))
-      returning id, user_id, expires_at, kind`,
+      returning id, user_id, expires_at`,
     [hash],
   );
   if (!row) throw new HttpError(401, "invalid_token");
-  return { userId: row.user_id, deviceId: row.id, expiresAt: row.expires_at, kind: row.kind };
+  return { userId: row.user_id, deviceId: row.id, expiresAt: row.expires_at };
 }
 
 // Swaps the device's token for a new one with a fresh 30 days. Same device id, so leased jobs stay valid;

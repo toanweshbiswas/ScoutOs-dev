@@ -7,7 +7,6 @@ import { db, one, type Db } from "./db";
 import { env } from "./env";
 import { bustReadCache } from "./memo";
 import { powerSyncConfigured } from "./powersync";
-import { cookieCryptoConfigured } from "./session-crypto";
 import { settings } from "./settings";
 
 // The admin panel (/admin): users, sign-up access and an activity log. Admins are the signed-in accounts whose
@@ -121,9 +120,9 @@ export interface AdminUser {
   // Full profiles fetched, of everyone in their network (as the app's own sync screen counts them).
   profilesSynced: number;
   profilesTotal: number;
-  profilesToday: number; // full profiles fetched today (shared Mac + VM cap)
+  profilesToday: number; // full profiles fetched today
   dailyCap: number; // the account's daily full-profile cap (admin can change it)
-  mode: "app" | "vm" | "idle"; // where it's syncing right now: the Mac app, the VM, or nothing
+  mode: "app" | "idle"; // whether the Mac app is syncing right now
   devices: number;
   sessions: number;
   suspendedAt: Date | null;
@@ -161,8 +160,7 @@ export async function loadUsers(q: string): Promise<AdminUser[]> {
             case when la.cap_day >= current_date - 1 then coalesce(la.profiles_fetched_today, 0) else 0 end as "profilesToday",
             coalesce(la.daily_cap, 500)::int as "dailyCap",
             (select case
-                when bool_or(e.kind = 'vm'  and e.last_seen_at > now() - interval '120 seconds') then 'vm'
-                when bool_or(e.kind <> 'vm' and e.last_seen_at > now() - interval '120 seconds') then 'app'
+                when bool_or(e.last_seen_at > now() - interval '120 seconds') then 'app'
                 else 'idle' end
                from extension_devices e where e.user_id = u.id and e.revoked_at is null) as mode,
             st.suspended_at as "suspendedAt", st.suspended_reason as "suspendedReason",
@@ -196,28 +194,21 @@ export async function loadUsers(q: string): Promise<AdminUser[]> {
   return users.sort((a, b) => rank(a) - rank(b));
 }
 
-// Who is syncing right now and where: the Mac app (home IP) or the VM (datacenter IP). Every ext-API call bumps
-// extension_devices.last_seen_at; a device counts as "live" if it checked in within LIVE_SECONDS. A user can show
-// under both briefly during a handoff. The Mac app checks in ~every 60s and the VM ~every 30s, so this is as live
-// as the check-ins themselves.
+// Who is syncing right now in their Mac app. Every ext-API call bumps extension_devices.last_seen_at; a device
+// counts as "live" if it checked in within LIVE_SECONDS. The Mac app checks in ~every 60s, so this is as live as
+// the check-ins themselves.
 const LIVE_SECONDS = 120;
 export interface LiveRow {
   userId: string;
   email: string | null;
   name: string | null;
-  app: boolean;
-  vm: boolean;
-  appSeconds: number | null;
-  vmSeconds: number | null;
+  seconds: number | null;
 }
 export async function liveActivity(): Promise<LiveRow[]> {
   return (await db()).query<LiveRow>(
     `select u.id as "userId", u.email,
             coalesce(u.raw_user_meta_data->>'full_name', u.raw_user_meta_data->>'name') as name,
-            coalesce(bool_or(e.kind <> 'vm'), false) as app,
-            coalesce(bool_or(e.kind = 'vm'), false) as vm,
-            extract(epoch from (now() - max(e.last_seen_at) filter (where e.kind <> 'vm')))::int as "appSeconds",
-            extract(epoch from (now() - max(e.last_seen_at) filter (where e.kind = 'vm')))::int as "vmSeconds"
+            extract(epoch from (now() - max(e.last_seen_at)))::int as seconds
        from auth.users u
        join extension_devices e on e.user_id = u.id and e.revoked_at is null
             and e.last_seen_at > now() - ($1 || ' seconds')::interval
@@ -245,14 +236,6 @@ export async function attentionCount(): Promise<number> {
 
 // ───────────── sync & safety ─────────────
 
-// The runtime VM kill switch, stored in app_settings so admins can flip it without a redeploy. null = not set
-// (the VM runner then falls back to its VM_SYNC_ENABLED env var).
-export async function vmSyncEnabled(d?: Db): Promise<boolean | null> {
-  const row = await one<{ value: unknown }>(d ?? (await db()), "select value from app_settings where key = 'vm_sync_enabled'");
-  if (!row || row.value === null || row.value === undefined) return null;
-  return row.value === true || row.value === "true" || row.value === 1 || row.value === "1";
-}
-
 export interface SyncRow {
   userId: string;
   email: string | null;
@@ -262,12 +245,9 @@ export interface SyncRow {
   userPaused: boolean;
   pausedUntil: Date | null;
   rateLimits: number;
-  vmStoodDownUntil: Date | null;
   lastLeaseAt: Date | null;
   appSeenAt: Date | null;
-  vmSeenAt: Date | null;
-  cookieAt: Date | null;
-  mode: "app" | "vm" | "idle";
+  mode: "app" | "idle";
 }
 
 export async function loadSync(): Promise<SyncRow[]> {
@@ -276,57 +256,37 @@ export async function loadSync(): Promise<SyncRow[]> {
             coalesce(la.daily_cap, 500)::int as "dailyCap",
             case when la.cap_day >= current_date - 1 then coalesce(la.profiles_fetched_today, 0) else 0 end as "profilesToday",
             la.status, coalesce(la.user_paused, false) as "userPaused", la.paused_until as "pausedUntil",
-            coalesce(la.consecutive_rate_limits, 0)::int as "rateLimits", la.vm_stood_down_until as "vmStoodDownUntil",
+            coalesce(la.consecutive_rate_limits, 0)::int as "rateLimits",
             la.last_lease_at as "lastLeaseAt",
-            (select max(e.last_seen_at) from extension_devices e where e.user_id = u.id and e.revoked_at is null and e.kind <> 'vm') as "appSeenAt",
-            (select max(e.last_seen_at) from extension_devices e where e.user_id = u.id and e.revoked_at is null and e.kind = 'vm') as "vmSeenAt",
-            (select ls.updated_at from linkedin_sessions ls where ls.user_id = u.id) as "cookieAt"
+            (select max(e.last_seen_at) from extension_devices e where e.user_id = u.id and e.revoked_at is null) as "appSeenAt"
        from auth.users u join linkedin_accounts la on la.user_id = u.id
       order by (la.status = 'needs_auth') desc, (la.paused_until > now()) desc nulls last, la.last_lease_at desc nulls last
       limit 500`,
   );
   const live = (d: Date | null) => d != null && Date.now() - new Date(d).getTime() < 120_000;
-  return rows.map((r) => ({ ...r, mode: live(r.vmSeenAt) ? "vm" : live(r.appSeenAt) ? "app" : "idle" }));
+  return rows.map((r) => ({ ...r, mode: live(r.appSeenAt) ? "app" : "idle" }));
 }
 
 export interface SystemHealth {
   dbOk: boolean;
   powerSync: boolean;
-  cookieCrypto: boolean;
-  vmSyncOn: boolean;
-  vmSyncSource: "admin" | "env";
-  vmMaxSpacingS: number;
   defaultCap: number;
   maxCap: number;
-  cookiesStored: number;
-  vmDevices: number;
-  vmLastSeenAt: Date | null;
   appLastSeenAt: Date | null;
 }
 
 export async function loadSystem(): Promise<SystemHealth> {
   const d = await db();
-  const r = (await one<{ cookies: number; vmDevices: number; vmSeen: Date | null; appSeen: Date | null }>(
+  const r = (await one<{ appSeen: Date | null }>(
     d,
-    `select (select count(*)::int from linkedin_sessions) as cookies,
-            (select count(*)::int from extension_devices where kind = 'vm' and revoked_at is null) as "vmDevices",
-            (select max(last_seen_at) from extension_devices where kind = 'vm' and revoked_at is null) as "vmSeen",
-            (select max(last_seen_at) from extension_devices where kind <> 'vm' and revoked_at is null) as "appSeen"`,
+    `select (select max(last_seen_at) from extension_devices where revoked_at is null) as "appSeen"`,
   ))!;
-  const flag = await vmSyncEnabled(d);
   const s = settings();
   return {
     dbOk: true,
     powerSync: powerSyncConfigured(),
-    cookieCrypto: cookieCryptoConfigured(),
-    vmSyncOn: flag ?? s.VM_SYNC_ENABLED === 1,
-    vmSyncSource: flag === null ? "env" : "admin",
-    vmMaxSpacingS: Math.round(s.LINKEDIN_VM_SPACING_MS / 1000),
     defaultCap: s.LINKEDIN_DEFAULT_DAILY_CAP,
     maxCap: s.LINKEDIN_MAX_DAILY_CAP,
-    cookiesStored: r.cookies,
-    vmDevices: r.vmDevices,
-    vmLastSeenAt: r.vmSeen,
     appLastSeenAt: r.appSeen,
   };
 }

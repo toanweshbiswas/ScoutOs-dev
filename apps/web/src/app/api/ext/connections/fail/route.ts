@@ -10,9 +10,9 @@ const Input = z.object({
 });
 
 export const POST = route(async (req: Request) => {
-  const { userId, kind } = await requireExtension(req);
+  const { userId } = await requireExtension(req);
   const { reason, detail } = await body(req, Input);
-  await applyConnectionsFailure(userId, reason, detail, kind === "vm");
+  await applyConnectionsFailure(userId, reason, detail);
   bustReadCache();
   return json({ ok: true });
 });
